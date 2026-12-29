@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vezfim</string>
+    <string name="tab_download">下载</string>
+    <string name="tab_boot">启动</string>
+    <string name="tab_settings">设置</string>
+</resources>
