@@ -4,263 +4,166 @@ import android.app.Activity;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
 public class SettingsPage extends Page {
-
-    private interface Picker {
-        void pick(String value);
-    }
-
-    private interface Toggle {
-        void flip();
-    }
-
-    private interface Setter {
-        void set(int value);
-    }
-
-    public SettingsPage(Activity act) {
-        super(act);
-    }
-
-    @Override
-    public String title() {
-        return "设置";
-    }
+    public SettingsPage(Activity act) { super(act); }
 
     @Override
     public View build() {
-        boolean dark = dark();
-        LinearLayout col = Ui.vbox(act);
-        col.addView(Ui.pageTitle(act, "设置", dark));
-        col.addView(Ui.pageSub(act, "外观、显示与操作偏好，改动即时保存。", dark));
+        LinearLayout root = Ui.vbox(act);
+        root.addView(Ui.pageTitle(act, "设置", dark()));
+        root.addView(Ui.pageSub(act, "外观、下载与运行偏好会自动保存，并立即生效。", dark()));
 
-        col.addView(Ui.sectionHeader(act, "外观", dark));
-        col.addView(chipCard("主题", "跟随系统或其他外观", new String[]{"跟随系统", "浅色", "深色"},
-                themeLabel(Prefs.theme(act)), new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setTheme(act, themeValue(v));
-                        redraw();
-                    }
-                }, dark));
+        root.addView(Ui.sectionHeader(act, "外观", dark()));
+        root.addView(chipCard("主题", "跟随系统，或固定使用浅色 / 深色外观",
+                new String[]{"跟随系统", "浅色", "深色"}, themeLabel(), value -> {
+                    Prefs.set(act, Prefs.KEY_THEME, "浅色".equals(value) ? "light" : "深色".equals(value) ? "dark" : "system");
+                    redraw();
+                }));
 
-        col.addView(Ui.sectionHeader(act, "显示", dark));
-        col.addView(chipCard("屏幕分辨率", "运行界面使用的显示尺寸", new String[]{"1280x720", "1920x1080", "2560x1440"},
-                Prefs.resolution(act), new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setResolution(act, v);
-                        redraw();
-                    }
-                }, dark));
-        col.addView(chipCard("内存", "分配给运行实例的内存", new String[]{"1024 MB", "2048 MB", "4096 MB"},
-                Prefs.memoryMb(act) + " MB", new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setMemoryMb(act, Integer.parseInt(v.replace(" MB", "")));
-                        redraw();
-                    }
-                }, dark));
-        col.addView(chipCard("CPU 核心", "虚拟处理器数量", new String[]{"1 核", "2 核", "4 核"},
-                Prefs.cpuCores(act) + " 核", new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setCpuCores(act, Integer.parseInt(v.replace(" 核", "")));
-                        redraw();
-                    }
-                }, dark));
-        col.addView(chipCard("显示链路", "运行界面的输出方式", new String[]{"内置显示", "VNC", "外接显示"},
-                Prefs.displayLink(act), new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setDisplayLink(act, v);
-                        redraw();
-                    }
-                }, dark));
+        root.addView(Ui.sectionHeader(act, "下载", dark()));
+        root.addView(chipCard("默认排序", "下载页资源的默认排列方式",
+                new String[]{"推荐排序", "体积优先", "名称排序"}, downloadSortLabel(), value ->
+                        Prefs.set(act, Prefs.KEY_SORT, "体积优先".equals(value) ? "size" : "名称排序".equals(value) ? "name" : "recommended")));
+        root.addView(toggleCard("仅 Wi-Fi 下载", "使用移动网络时暂停发起新下载", Prefs.wifiOnly(act),
+                () -> { Prefs.set(act, Prefs.KEY_WIFI_ONLY, !Prefs.wifiOnly(act)); redraw(); }));
 
-        col.addView(Ui.sectionHeader(act, "操作", dark));
-        col.addView(chipCard("操作模式", "默认输入方式", new String[]{"触摸", "按键", "外接鼠标"},
-                opLabel(Prefs.opMode(act)), new Picker() {
-                    @Override
-                    public void pick(String v) {
-                        Prefs.setOpMode(act, opValue(v));
-                        redraw();
-                    }
-                }, dark));
-        col.addView(toggleCard("悬浮球", "启动后显示可拖动悬浮球，点按呼出操作栏", Prefs.ballEnabled(act),
-                new Toggle() {
-                    @Override
-                    public void flip() {
-                        Prefs.setBallEnabled(act, !Prefs.ballEnabled(act));
-                        redraw();
-                    }
-                }, dark));
-        col.addView(sliderCard("悬浮球透明度", "数值越小越通透", Prefs.ballAlpha(act), new Setter() {
-            @Override
-            public void set(int value) {
-                Prefs.setBallAlpha(act, value);
-            }
-        }, dark));
-        col.addView(toggleCard("增强模式", "提升渲染与滚动流畅度", Prefs.enhance(act), new Toggle() {
-            @Override
-            public void flip() {
-                Prefs.setEnhance(act, !Prefs.enhance(act));
-                redraw();
-            }
-        }, dark));
+        root.addView(Ui.sectionHeader(act, "显示与资源", dark()));
+        root.addView(chipCard("屏幕分辨率", "运行界面使用的显示尺寸",
+                new String[]{"1280x720", "1920x1080", "2560x1440"}, Prefs.resolution(act),
+                value -> Prefs.set(act, Prefs.KEY_RESOLUTION, value)));
+        root.addView(chipCard("内存", "分配给运行实例的内存",
+                new String[]{"1024 MB", "2048 MB", "4096 MB"}, Prefs.memoryMb(act) + " MB", value -> {
+                    Prefs.set(act, Prefs.KEY_MEMORY, Integer.parseInt(value.replace(" MB", "")));
+                    redraw();
+                }));
+        root.addView(chipCard("CPU 核心", "虚拟处理器数量",
+                new String[]{"1 核", "2 核", "4 核"}, Prefs.cpuCores(act) + " 核", value -> {
+                    Prefs.set(act, Prefs.KEY_CPU, Integer.parseInt(value.replace(" 核", "")));
+                    redraw();
+                }));
+        root.addView(chipCard("显示链路", "运行界面的输出方式",
+                new String[]{"内置显示", "VNC", "外接显示"}, Prefs.displayLink(act),
+                value -> { Prefs.set(act, Prefs.KEY_DISPLAY, value); redraw(); }));
 
-        col.addView(Ui.sectionHeader(act, "关于", dark));
-        LinearLayout about = Ui.card(act, dark);
-        about.addView(Ui.rowTitle(act, "Vezfim 0.0.2", dark));
-        about.addView(Ui.rowSub(act, "镜像下载与本地管理工具。当前版本提供下载、导入、选择与运行界面演示，"
-                + "未内置 QEMU、VNC 等虚拟化引擎。", dark));
-        col.addView(about);
-        return col;
+        root.addView(Ui.sectionHeader(act, "操作", dark()));
+        root.addView(chipCard("操作模式", "默认输入方式",
+                new String[]{"触摸", "按键", "外接鼠标"}, opLabel(), value ->
+                        Prefs.set(act, Prefs.KEY_OP, "按键".equals(value) ? "key" : "外接鼠标".equals(value) ? "mouse" : "touch")));
+        root.addView(toggleCard("悬浮球", "运行界面显示可拖动悬浮球", Prefs.ballEnabled(act),
+                () -> { Prefs.set(act, Prefs.KEY_BALL, !Prefs.ballEnabled(act)); redraw(); }));
+        root.addView(sliderCard("悬浮球透明度", "数值越小越通透", Prefs.ballAlpha(act),
+                value -> Prefs.set(act, Prefs.KEY_ALPHA, value)));
+        root.addView(toggleCard("增强模式", "提升渲染与滚动流畅度", Prefs.enhance(act),
+                () -> { Prefs.set(act, Prefs.KEY_ENHANCE, !Prefs.enhance(act)); redraw(); }));
+
+        root.addView(Ui.sectionHeader(act, "维护", dark()));
+        LinearLayout maintenance = Ui.card(act, dark());
+        maintenance.addView(Ui.rowTitle(act, "重置所有设置", dark()));
+        maintenance.addView(Ui.rowSub(act, "恢复默认主题、显示和下载偏好，不会删除已下载镜像。", dark()));
+        TextView reset = Ui.dangerButton(act, "重置设置");
+        reset.setOnClickListener(v -> new android.app.AlertDialog.Builder(act)
+                .setTitle("重置所有设置").setMessage("此操作不会删除镜像文件，是否继续？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("重置", (d, w) -> { Prefs.reset(act); redraw(); }).show());
+        LinearLayout.LayoutParams p = Ui.fill();
+        p.topMargin = Ui.dp(act, 12);
+        maintenance.addView(reset, p);
+        root.addView(maintenance);
+
+        root.addView(Ui.sectionHeader(act, "关于", dark()));
+        LinearLayout about = Ui.card(act, dark());
+        about.addView(Ui.rowTitle(act, "Vezfim 0.1.0", dark()));
+        about.addView(Ui.rowSub(act, "镜像下载、导入与本地管理工具。界面已全面重构，新增搜索、排序、批量管理、断点续传与仅 Wi-Fi 下载。", dark()));
+        about.addView(Ui.rowSub(act, "当前版本未内置 QEMU / VNC，启动页为交互演示，不会真正运行虚拟机。", dark()));
+        about.addView(Ui.rowSub(act, Engine.describe(act), dark()));
+        root.addView(about);
+        return root;
     }
 
-    private void redraw() {
-        if (act instanceof MainActivity) {
-            ((MainActivity) act).render();
+    private View chipCard(String title, String subtitle, String[] values, String selected, java.util.function.Consumer<String> callback) {
+        LinearLayout card = Ui.card(act, dark());
+        card.addView(Ui.rowTitle(act, title, dark()));
+        card.addView(Ui.rowSub(act, subtitle, dark()));
+        HorizontalScrollView scroll = new HorizontalScrollView(act);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = Ui.hbox(act);
+        for (String value : values) {
+            boolean active = value.equals(selected);
+            TextView chip = Ui.text(act, value, 12, active ? Ui.ACCENT : Ui.subColor(act));
+            chip.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(Ui.dp(act, 13), Ui.dp(act, 9), Ui.dp(act, 13), Ui.dp(act, 9));
+            chip.setBackground(active ? Ui.round(Ui.soft(act), 11, act) : Ui.roundStroke(Ui.cardColor(act), 11, Ui.stroke(act), act));
+            chip.setOnClickListener(v -> callback.accept(value));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.rightMargin = Ui.dp(act, 8);
+            chips.addView(chip, p);
         }
+        scroll.addView(chips);
+        LinearLayout.LayoutParams p = Ui.fill();
+        p.topMargin = Ui.dp(act, 12);
+        card.addView(scroll, p);
+        return card;
     }
 
-    private String themeLabel(String v) {
-        if (Prefs.THEME_LIGHT.equals(v)) {
-            return "浅色";
-        }
-        if (Prefs.THEME_DARK.equals(v)) {
-            return "深色";
-        }
-        return "跟随系统";
-    }
-
-    private String themeValue(String label) {
-        if ("浅色".equals(label)) {
-            return Prefs.THEME_LIGHT;
-        }
-        if ("深色".equals(label)) {
-            return Prefs.THEME_DARK;
-        }
-        return Prefs.THEME_SYSTEM;
-    }
-
-    private String opLabel(String v) {
-        if ("key".equals(v)) {
-            return "按键";
-        }
-        if ("mouse".equals(v)) {
-            return "外接鼠标";
-        }
-        return "触摸";
-    }
-
-    private String opValue(String label) {
-        if ("按键".equals(label)) {
-            return "key";
-        }
-        if ("外接鼠标".equals(label)) {
-            return "mouse";
-        }
-        return "touch";
-    }
-
-    private View chipCard(String title, String sub, String[] options, String current,
-                          final Picker picker, boolean dark) {
-        LinearLayout card = Ui.card(act, dark);
-        card.addView(Ui.rowTitle(act, title, dark));
-        card.addView(Ui.rowSub(act, sub, dark));
+    private View toggleCard(String title, String subtitle, boolean value, Runnable callback) {
+        LinearLayout card = Ui.card(act, dark());
         LinearLayout row = Ui.hbox(act);
-        LinearLayout.LayoutParams rlp = Ui.fill();
-        rlp.topMargin = Ui.dp(act, 10);
-        row.setLayoutParams(rlp);
-        for (int i = 0; i < options.length; i++) {
-            final String o = options[i];
-            boolean on = o.equals(current);
-            TextView t = Ui.text(act, o, 11.5f, on ? Ui.ACCENT : Theme.sub(act));
-            t.setTypeface(Typeface.DEFAULT, on ? Typeface.BOLD : Typeface.NORMAL);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(Ui.dp(act, 11), Ui.dp(act, 7), Ui.dp(act, 11), Ui.dp(act, 7));
-            if (on) {
-                t.setBackground(Ui.round(Theme.soft(act), Ui.dp(act, 10)));
-            } else {
-                t.setBackground(Ui.roundStroke(dark ? Ui.CARD_DARK : Ui.CARD_LIGHT, Ui.dp(act, 10),
-                        dark ? Ui.STROKE_DARK : Ui.STROKE_LIGHT, 1));
-            }
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    picker.pick(o);
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = Ui.dp(act, 6);
-            row.addView(t, lp);
-        }
+        LinearLayout box = Ui.vbox(act);
+        box.setLayoutParams(Ui.weight());
+        box.addView(Ui.rowTitle(act, title, dark()));
+        box.addView(Ui.rowSub(act, subtitle, dark()));
+        row.addView(box);
+        row.addView(Ui.pill(act, value ? "已开启" : "已关闭", value ? Ui.OK : Ui.subColor(act),
+                value ? (dark() ? 0xFF123027 : 0xFFE7F6F0) : Ui.soft(act)));
         card.addView(row);
+        card.setOnClickListener(v -> callback.run());
+        card.setClickable(true);
         return card;
     }
 
-    private View toggleCard(String title, String sub, boolean on, final Toggle toggle, boolean dark) {
-        LinearLayout card = Ui.card(act, dark);
+    private View sliderCard(String title, String subtitle, int value, java.util.function.IntConsumer callback) {
+        LinearLayout card = Ui.card(act, dark());
         LinearLayout row = Ui.hbox(act);
-        LinearLayout left = Ui.vbox(act);
-        left.setLayoutParams(Ui.weight(1f));
-        left.addView(Ui.rowTitle(act, title, dark));
-        left.addView(Ui.rowSub(act, sub, dark));
-        row.addView(left);
-        row.addView(Ui.pill(act, on ? "已开启" : "已关闭", on ? Ui.OK : Theme.sub(act),
-                on ? (dark ? 0xFF16281F : 0xFFE7F6EF) : (dark ? Ui.SOFT_DARK : Ui.SOFT_LIGHT)));
+        LinearLayout box = Ui.vbox(act);
+        box.setLayoutParams(Ui.weight());
+        box.addView(Ui.rowTitle(act, title, dark()));
+        box.addView(Ui.rowSub(act, subtitle, dark()));
+        row.addView(box);
+        TextView label = Ui.text(act, value + "%", 12, Ui.ACCENT);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        row.addView(label);
         card.addView(row);
-        card.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggle.flip();
-            }
+        SeekBar seek = new SeekBar(act);
+        seek.setMax(255);
+        seek.setProgress(value);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) { label.setText(p + "%"); }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) { callback.accept(s.getProgress()); }
         });
+        LinearLayout.LayoutParams p = Ui.fill();
+        p.topMargin = Ui.dp(act, 8);
+        card.addView(seek, p);
         return card;
     }
 
-    private View sliderCard(String title, String sub, int value, final Setter setter, boolean dark) {
-        LinearLayout card = Ui.card(act, dark);
-        LinearLayout head = Ui.hbox(act);
-        LinearLayout left = Ui.vbox(act);
-        left.setLayoutParams(Ui.weight(1f));
-        left.addView(Ui.rowTitle(act, title, dark));
-        left.addView(Ui.rowSub(act, sub, dark));
-        head.addView(left);
-        final TextView val = Ui.text(act, String.valueOf(value), 11.5f, Theme.sub(act));
-        head.addView(val);
-        card.addView(head);
-
-        SeekBar bar = new SeekBar(act);
-        bar.setMax(155);
-        bar.setProgress(Math.max(0, Math.min(155, value - 100)));
-        LinearLayout.LayoutParams lp = Ui.fill();
-        lp.topMargin = Ui.dp(act, 6);
-        bar.setLayoutParams(lp);
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                val.setText(String.valueOf(100 + progress));
-                if (fromUser) {
-                    setter.set(100 + progress);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        card.addView(bar);
-        return card;
+    private String themeLabel() {
+        return "light".equals(Prefs.theme(act)) ? "浅色" : "dark".equals(Prefs.theme(act)) ? "深色" : "跟随系统";
     }
+
+    private String downloadSortLabel() {
+        return "size".equals(Prefs.downloadSort(act)) ? "体积优先" : "name".equals(Prefs.downloadSort(act)) ? "名称排序" : "推荐排序";
+    }
+
+    private String opLabel() {
+        return "key".equals(Prefs.opMode(act)) ? "按键" : "mouse".equals(Prefs.opMode(act)) ? "外接鼠标" : "触摸";
+    }
+
+    @Override public String title() { return "设置"; }
 }

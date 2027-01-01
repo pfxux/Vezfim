@@ -4,86 +4,72 @@ import android.content.Context;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
 public final class MirrorStore {
-
+    private final Context ctx;
     private static final String[] EXTS = {".iso", ".img", ".qcow2", ".raw"};
 
-    private final Context ctx;
-
-    public MirrorStore(Context c) {
-        this.ctx = c.getApplicationContext();
-    }
+    public MirrorStore(Context c) { this.ctx = c.getApplicationContext(); }
 
     public File dir() {
         File d = new File(ctx.getFilesDir(), "mirrors");
-        if (!d.exists()) d.mkdirs();
+        if (!d.exists() && !d.mkdirs()) throw new IllegalStateException("无法创建镜像目录");
         return d;
     }
 
-    public File fileFor(String name) {
-        return new File(dir(), name);
-    }
-
-    public List<File> list() {
-        List<File> out = new ArrayList<File>();
-        File[] files = dir().listFiles();
-        if (files == null) return out;
-        for (File f : files) {
-            if (f.isFile() && isImage(f.getName())) out.add(f);
-        }
-        Arrays.sort(out.toArray(new File[0]), new Comparator<File>() {
-            public int compare(File a, File b) {
-                return Long.compare(b.lastModified(), a.lastModified());
-            }
-        });
-        List<File> sorted = new ArrayList<File>(Arrays.asList(out.toArray(new File[0])));
-        sorted.sort(new Comparator<File>() {
-            public int compare(File a, File b) {
-                return Long.compare(b.lastModified(), a.lastModified());
-            }
-        });
-        return sorted;
-    }
+    public File fileFor(String name) { return new File(dir(), sanitize(name)); }
+    public File partFor(File file) { return new File(file.getAbsolutePath() + ".part"); }
 
     public static boolean isImage(String name) {
-        String lower = name.toLowerCase(java.util.Locale.US);
-        for (String e : EXTS) {
-            if (lower.endsWith(e)) return true;
-        }
+        if (name == null) return false;
+        String n = name.toLowerCase(java.util.Locale.US);
+        for (String e : EXTS) if (n.endsWith(e)) return true;
         return false;
     }
 
-    public File importFrom(InputStream in, String name) throws Exception {
-        File dest = new File(dir(), sanitize(name));
-        OutputStream os = new FileOutputStream(dest);
-        byte[] buf = new byte[256 * 1024];
-        int n;
-        try {
-            while ((n = in.read(buf)) > 0) {
-                os.write(buf, 0, n);
-            }
-            os.flush();
-        } finally {
-            try { os.close(); } catch (Exception ignored) { }
-        }
-        return dest;
-    }
-
     public static String sanitize(String name) {
-        String base = name == null ? "image.img" : new File(name).getName();
-        base = base.replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (base.trim().length() == 0) base = "image.img";
-        return base;
+        if (name == null) return "image.img";
+        String n = new File(name).getName().replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        return n.isEmpty() ? "image.img" : n;
     }
 
-    public boolean delete(File f) {
-        return f != null && f.exists() && f.delete();
+    public List<File> list() {
+        File[] files = dir().listFiles();
+        List<File> out = new ArrayList<>();
+        if (files != null) for (File f : files) if (f.isFile() && isImage(f.getName())) out.add(f);
+        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
+    public long totalSize() {
+        long total = 0;
+        for (File f : list()) total += f.length();
+        return total;
+    }
+
+    public File importFrom(InputStream in, String name) throws IOException {
+        File target = fileFor(name);
+        if (target.exists()) throw new IOException("已存在同名镜像");
+        File temp = new File(dir(), sanitize(name) + ".import");
+        try (InputStream input = in; FileOutputStream out = new FileOutputStream(temp)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = input.read(buf)) != -1) out.write(buf, 0, n);
+            out.getFD().sync();
+        } catch (IOException e) {
+            temp.delete();
+            throw e;
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            throw new IOException("导入完成但重命名失败");
+        }
+        return target;
     }
 }

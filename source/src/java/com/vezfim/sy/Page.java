@@ -4,25 +4,15 @@ import android.app.Activity;
 import android.view.View;
 
 public abstract class Page {
-
     protected final Activity act;
-
-    protected Page(Activity act) {
-        this.act = act;
-    }
-
-    public abstract String title();
-
+    public Page(Activity act) { this.act = act; }
     public abstract View build();
-
-    public void onShow() {
-    }
-
-    protected boolean dark() {
-        return Theme.dark(act);
-    }
-
-    protected int bg() {
-        return dark() ? Ui.BG_DARK : Ui.BG_LIGHT;
+    public void onShow() {}
+    public void onHide() {}
+    public void onStateChanged() {}
+    public abstract String title();
+    protected boolean dark() { return Theme.dark(act); }
+    protected void redraw() {
+        if (act instanceof MainActivity) ((MainActivity) act).render();
     }
 }

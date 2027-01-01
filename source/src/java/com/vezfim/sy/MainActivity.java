@@ -2,146 +2,160 @@ package com.vezfim.sy;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
+import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-
-    private static final String[] TABS = {"下载", "启动", "设置"};
-
-    private LinearLayout root;
+    private String[] tabs = {"下载", "本地镜像", "设置"};
+    private String[] marks = {"↓", "▣", "⚙"};
     private Page[] pages;
-    private int index;
+    private int index = 0;
+    private LinearLayout root;
+    private LinearLayout contentHost;
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (getIntent() != null) index = Math.max(0, Math.min(2, getIntent().getIntExtra("tab", 0)));
+        if (savedInstanceState != null) index = savedInstanceState.getInt("tab", index);
         pages = new Page[]{new DownloadPage(this), new BootPage(this), new SettingsPage(this)};
-        index = 0;
         root = Ui.vbox(this);
+        root.setBackgroundColor(Ui.BG_LIGHT);
         setContentView(root);
         render();
     }
 
-    public void select(int i) {
-        if (i < 0 || i >= pages.length) {
-            return;
-        }
-        index = i;
-        render();
-    }
-
-    public int current() {
-        return index;
-    }
-
-    public void toggleTheme() {
-        boolean dark = Theme.dark(this);
-        Prefs.setTheme(this, dark ? Prefs.THEME_LIGHT : Prefs.THEME_DARK);
-        render();
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("tab", index);
     }
 
     public void render() {
+        if (pages != null && index >= 0 && index < pages.length) pages[index].onHide();
         boolean dark = Theme.dark(this);
-        if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setStatusBarColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
-        }
-        root.setBackgroundColor(Theme.bg(this));
+        Window w = getWindow();
+        w.setStatusBarColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
+        w.setNavigationBarColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
+        w.getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        root.setBackgroundColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
         root.removeAllViews();
         root.addView(header(dark));
 
-        ScrollView sc = new ScrollView(this);
-        sc.setFillViewport(true);
-        sc.setClipToPadding(false);
-        sc.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        FrameLayout host = new FrameLayout(this);
-        int pad = Ui.dp(this, 16);
-        host.setPadding(pad, Ui.dp(this, 2), pad, Ui.dp(this, 20));
-        host.addView(pages[index].build(), new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        sc.addView(host);
-        root.addView(sc);
-
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        contentHost = Ui.vbox(this);
+        contentHost.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), Ui.dp(this, 20));
+        contentHost.addView(pages[index].build());
+        scroll.addView(contentHost);
+        root.addView(scroll);
         root.addView(navBar(dark));
         pages[index].onShow();
     }
 
     private View header(boolean dark) {
-        LinearLayout bar = Ui.hbox(this);
-        bar.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 10));
-
-        LinearLayout box = Ui.vbox(this);
-        box.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        LinearLayout line = Ui.hbox(this);
-        TextView name = Ui.text(this, "Vezfim", 20f, Theme.text(this));
+        LinearLayout row = Ui.hbox(this);
+        row.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 12));
+        LinearLayout left = Ui.vbox(this);
+        left.setLayoutParams(Ui.weight());
+        LinearLayout brand = Ui.hbox(this);
+        TextView logo = Ui.text(this, "V", 20, Color.WHITE);
+        logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(Ui.round(Ui.ACCENT, 12, this));
+        logo.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        brand.addView(logo);
+        TextView name = Ui.text(this, "Vezfim", 21, dark ? Ui.TEXT_DARK : Ui.TEXT_LIGHT);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        line.addView(name);
-        TextView badge = Ui.pill(this, "v0.0.2", Ui.ACCENT, dark ? Ui.SOFT_DARK : Ui.SOFT_LIGHT);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bl.leftMargin = Ui.dp(this, 8);
-        line.addView(badge, bl);
-        box.addView(line);
-        box.addView(Ui.meta(this, "镜像下载 · 本地管理 · 快速启动", dark));
-        bar.addView(box);
-
-        TextView theme = Ui.ghostButton(this, dark ? "浅色" : "深色", dark);
-        theme.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleTheme();
-            }
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
+        np.leftMargin = Ui.dp(this, 10);
+        brand.addView(name, np);
+        left.addView(brand);
+        TextView sub = Ui.text(this, "镜像下载与本地管理", 11, dark ? Ui.SUB_DARK : Ui.SUB_LIGHT);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
+        sp.topMargin = Ui.dp(this, 4);
+        left.addView(sub, sp);
+        row.addView(left);
+        TextView version = Ui.pill(this, "0.1.0", Ui.ACCENT, Ui.soft(this));
+        row.addView(version);
+        TextView theme = Ui.quietButton(this, dark ? "☀" : "☾");
+        theme.setOnClickListener(v -> {
+            Prefs.set(this, Prefs.KEY_THEME, dark ? "light" : "dark");
+            render();
         });
-        bar.addView(theme);
-        return bar;
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+        tp.leftMargin = Ui.dp(this, 8);
+        row.addView(theme, tp);
+        return row;
     }
 
     private View navBar(boolean dark) {
-        LinearLayout bar = Ui.hbox(this);
-        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 12));
-        bar.setBackgroundColor(dark ? Ui.NAV_DARK : Ui.NAV_LIGHT);
-        for (int i = 0; i < TABS.length; i++) {
-            final int idx = i;
-            boolean active = i == index;
-            TextView t = Ui.text(this, TABS[i], 12.5f, active ? Ui.ACCENT : Theme.sub(this));
-            t.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
-            if (active) {
-                t.setBackground(Ui.round(Theme.soft(this), Ui.dp(this, 12)));
-            }
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    select(idx);
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
-            bar.addView(t, lp);
+        LinearLayout wrap = Ui.vbox(this);
+        android.view.View line = new android.view.View(this);
+        line.setBackgroundColor(Ui.divider(this));
+        line.setLayoutParams(new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, 0.5f))));
+        wrap.addView(line);
+        LinearLayout nav = Ui.hbox(this);
+        nav.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 12));
+        nav.setBackgroundColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
+        for (int i = 0; i < tabs.length; i++) {
+            final int pos = i;
+            boolean selected = i == index;
+            LinearLayout item = Ui.vbox(this);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 6), Ui.dp(this, 5));
+            if (selected) item.setBackground(Ui.round(Ui.soft(this), 15, this));
+            TextView mark = Ui.text(this, marks[i], 18, selected ? Ui.ACCENT : (dark ? Ui.SUB_DARK : Ui.SUB_LIGHT));
+            mark.setGravity(Gravity.CENTER);
+            item.addView(mark);
+            TextView label = Ui.text(this, tabs[i], 11, selected ? Ui.ACCENT : (dark ? Ui.SUB_DARK : Ui.SUB_LIGHT));
+            label.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
+            label.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = Ui.dp(this, 2);
+            item.addView(label, lp);
+            item.setOnClickListener(v -> select(pos));
+            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        return bar;
+        wrap.addView(nav);
+        return wrap;
+    }
+
+    public void select(int pos) {
+        if (pos < 0 || pos >= pages.length || pos == index) return;
+        pages[index].onHide();
+        index = pos;
+        render();
     }
 
     @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        for (int i = 0; i < pages.length; i++) {
-            if (pages[i] instanceof BootPage) {
-                ((BootPage) pages[i]).onResult(request, result, data);
-            }
+    protected void onDestroy() {
+        if (pages != null && index >= 0 && index < pages.length) pages[index].onHide();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (index != 0) select(0);
+        else super.onBackPressed();
+    }
+
+    public void openLocalImages() { select(1); }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        for (Page page : pages) {
+            if (page instanceof BootPage) ((BootPage) page).onResult(requestCode, resultCode, data);
         }
     }
 }

@@ -1,120 +1,300 @@
 package com.vezfim.sy;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class Downloader {
-
     public interface Listener {
-        void onStage(String text);
-
-        void onProgress(long done, long total, long bytesPerSec);
-
+        void onStage(String stage);
+        void onProgress(long done, long total, long speed);
         void onDone(File file);
-
         void onError(String message);
+        void onCancelled();
     }
 
-    private static final String UA = "Vezfim/0.0.2 (Android)";
+    private static final long MIN_SPLIT = 4 * 1024 * 1024;
     private static final int PARTS = 4;
-    private static final long MIN_SPLIT = 2L * 1024L * 1024L;
-
+    private static final String UA = "Vezfim/0.1.0 (Android)";
     private volatile boolean cancelled;
 
-    public void cancel() {
-        cancelled = true;
-    }
+    public void cancel() { cancelled = true; }
 
-    public boolean isCancelled() {
-        return cancelled;
-    }
-
-    public void download(final List<String> urls, final File dest, final Listener listener) {
+    public void download(List<String> urls, File target, Listener listener) {
         cancelled = false;
-        Thread t = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    runDownload(urls, dest, listener);
-                } catch (Cancelled ex) {
-                    File part = new File(dest.getAbsolutePath() + ".part");
-                    if (part.exists()) {
-                        part.delete();
-                    }
-                    if (listener != null) {
-                        listener.onError("已取消");
-                    }
-                } catch (Exception e) {
-                    if (listener != null) {
-                        listener.onError(e.getMessage() == null ? e.toString() : e.getMessage());
-                    }
-                }
+        Thread t = new Thread(() -> {
+            try {
+                run(urls, target, listener);
+            } catch (Cancelled e) {
+                if (listener != null) listener.onCancelled();
+            } catch (Exception e) {
+                if (listener != null) listener.onError(message(e));
             }
-        }, "vezfim-dl");
+        }, "vezfim-download");
         t.setDaemon(true);
         t.start();
     }
 
-    private void runDownload(List<String> urls, File dest, Listener listener) throws Exception {
-        if (urls == null || urls.isEmpty()) {
-            throw new IllegalStateException("没有可用线路");
-        }
-        if (listener != null) {
-            listener.onStage("正在测速选择最快线路…");
-        }
+    private void run(List<String> urls, File target, Listener listener) throws Exception {
+        if (urls == null || urls.isEmpty()) throw new IOException("没有可用线路");
+        if (listener != null) listener.onStage("正在测速选择最快线路…");
         List<String> ordered = orderBySpeed(urls);
         Exception last = null;
         for (int i = 0; i < ordered.size(); i++) {
-            String u = ordered.get(i);
-            if (cancelled) {
-                throw new Cancelled();
-            }
+            if (cancelled) throw new Cancelled();
+            String url = ordered.get(i);
+            if (listener != null) listener.onStage("线路 " + (i + 1) + "/" + ordered.size() + " · " + host(url));
             try {
-                if (listener != null) {
-                    listener.onStage("线路 " + (i + 1) + "/" + ordered.size() + " · " + hostOf(u));
-                }
-                fetch(u, dest, listener);
+                fetch(url, target, listener);
                 return;
-            } catch (Cancelled ce) {
-                throw ce;
+            } catch (Cancelled e) {
+                throw e;
             } catch (Exception e) {
                 last = e;
             }
         }
-        throw last == null ? new IllegalStateException("全部线路均失败") : last;
+        if (last == null) last = new IOException("全部线路均失败");
+        throw last;
+    }
+
+    private void fetch(String url, File target, Listener listener) throws Exception {
+        Probe probe = probe(url);
+        File part = new File(target.getAbsolutePath() + ".part");
+        long total = probe.total;
+        if (probe.range && total >= MIN_SPLIT) {
+            splitFetch(url, part, total, listener);
+        } else {
+            singleFetch(url, part, total, listener);
+        }
+        if (cancelled) throw new Cancelled();
+        if (total > 0 && part.length() != total) throw new IOException("文件校验失败，已保留断点");
+        if (target.exists() && !target.delete()) throw new IOException("目标文件被占用");
+        if (!part.renameTo(target)) throw new IOException("重命名失败");
+        if (listener != null) listener.onDone(target);
+    }
+
+    private void singleFetch(String url, File part, long total, Listener listener) throws Exception {
+        long existing = part.exists() ? part.length() : 0;
+        HttpURLConnection conn = connect(url);
+        try {
+            if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
+            int code = conn.getResponseCode();
+            if (code == 200 && existing > 0) {
+                existing = 0;
+                if (!part.delete()) throw new IOException("无法重置断点文件");
+            } else if (code != 200 && code != 206) {
+                throw new IOException("HTTP " + code);
+            }
+            long size = total > 0 ? total : conn.getContentLength();
+            try (InputStream raw = new BufferedInputStream(conn.getInputStream());
+                 FileOutputStream out = new FileOutputStream(part, existing > 0)) {
+                byte[] buf = new byte[128 * 1024];
+                AtomicLong done = new AtomicLong(existing);
+                long lastTime = System.currentTimeMillis();
+                long lastBytes = existing;
+                int n;
+                while ((n = raw.read(buf)) != -1) {
+                    if (cancelled) throw new Cancelled();
+                    out.write(buf, 0, n);
+                    done.addAndGet(n);
+                    long now = System.currentTimeMillis();
+                    if (now - lastTime >= 300) {
+                        long speed = (done.get() - lastBytes) * 1000 / Math.max(1, now - lastTime);
+                        if (listener != null) listener.onProgress(done.get(), size, speed);
+                        lastTime = now;
+                        lastBytes = done.get();
+                    }
+                }
+                out.flush();
+                out.getFD().sync();
+                if (size > 0 && done.get() != size) throw new IOException("下载不完整，已保留断点");
+                if (listener != null) listener.onProgress(done.get(), size > 0 ? size : done.get(), 0);
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private void splitFetch(String url, File part, long total, Listener listener) throws Exception {
+        File posFile = new File(part.getAbsolutePath() + ".pos");
+        long chunk = (total + PARTS - 1) / PARTS;
+        try (RandomAccessFile positions = new RandomAccessFile(posFile, "rw")) {
+            if (positions.length() != PARTS * 8L) {
+                positions.setLength(PARTS * 8L);
+                for (int i = 0; i < PARTS; i++) positions.seek(i * 8L);
+            }
+            try (RandomAccessFile file = new RandomAccessFile(part, "rw")) {
+                file.setLength(total);
+            }
+            AtomicLong done = new AtomicLong(0);
+            for (int i = 0; i < PARTS; i++) {
+                positions.seek(i * 8L);
+                long start = i * chunk;
+                long end = Math.min(total - 1, start + chunk - 1);
+                long used = positions.readLong();
+                done.addAndGet(Math.min(Math.max(0, used), end - start + 1));
+            }
+            if (listener != null) listener.onProgress(done.get(), total, 0);
+            List<Thread> threads = new ArrayList<>();
+            AtomicReference<Exception> error = new AtomicReference<>();
+            for (int i = 0; i < PARTS; i++) {
+                final int index = i;
+                final long start = i * chunk;
+                final long end = Math.min(total - 1, start + chunk - 1);
+                Thread t = new Thread(() -> {
+                    try {
+                        rangeFetch(url, part, posFile, index, start, end, done, listener, total);
+                    } catch (Cancelled e) {
+                        cancelled = true;
+                    } catch (Exception e) {
+                        error.compareAndSet(null, e);
+                        cancelled = true;
+                    }
+                }, "vezfim-part-" + i);
+                t.setDaemon(true);
+                threads.add(t);
+                t.start();
+            }
+            long lastTime = System.currentTimeMillis();
+            long lastBytes = done.get();
+            while (true) {
+                boolean alive = false;
+                for (Thread t : threads) if (t.isAlive()) { alive = true; break; }
+                long now = System.currentTimeMillis();
+                if (now - lastTime >= 350) {
+                    long speed = (done.get() - lastBytes) * 1000 / Math.max(1, now - lastTime);
+                    if (listener != null) listener.onProgress(done.get(), total, speed);
+                    lastTime = now;
+                    lastBytes = done.get();
+                }
+                if (!alive) break;
+                Thread.sleep(80);
+            }
+            if (cancelled) throw new Cancelled();
+            if (error.get() != null) throw error.get();
+            if (done.get() != total || part.length() != total) throw new IOException("分块校验失败，已保留断点");
+            if (listener != null) listener.onProgress(total, total, 0);
+        }
+        posFile.delete();
+    }
+
+    private void rangeFetch(String url, File part, File posFile, int index, long start, long end,
+                            AtomicLong done, Listener listener, long total) throws Exception {
+        long used;
+        try (RandomAccessFile pos = new RandomAccessFile(posFile, "rw")) {
+            pos.seek(index * 8L);
+            used = pos.readLong();
+        }
+        long position = start + used;
+        if (position > end) return;
+        HttpURLConnection conn = connect(url);
+        try {
+            conn.setRequestProperty("Range", "bytes=" + position + "-" + end);
+            int code = conn.getResponseCode();
+            if (code != 206) throw new IOException("分块 HTTP " + code);
+            try (InputStream raw = new BufferedInputStream(conn.getInputStream());
+                 RandomAccessFile file = new RandomAccessFile(part, "rw")) {
+                file.seek(position);
+                byte[] buf = new byte[96 * 1024];
+                int n;
+                long sinceSave = 0;
+                while ((n = raw.read(buf)) != -1) {
+                    if (cancelled) throw new Cancelled();
+                    long remain = end - position + 1;
+                    if (n > remain) n = (int) remain;
+                    file.write(buf, 0, n);
+                    position += n;
+                    used += n;
+                    done.addAndGet(n);
+                    sinceSave += n;
+                    if (sinceSave >= 512 * 1024) {
+                        try (RandomAccessFile pos = new RandomAccessFile(posFile, "rw")) {
+                            pos.seek(index * 8L);
+                            pos.writeLong(used);
+                        }
+                        sinceSave = 0;
+                    }
+                }
+                if (position != end + 1) throw new IOException("分块下载不完整");
+                try (RandomAccessFile pos = new RandomAccessFile(posFile, "rw")) {
+                    pos.seek(index * 8L);
+                    pos.writeLong(used);
+                }
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private Probe probe(String url) throws IOException {
+        HttpURLConnection conn = connect(url);
+        try {
+            conn.setRequestProperty("Range", "bytes=0-0");
+            int code = conn.getResponseCode();
+            if (code != 200 && code != 206) throw new IOException("HTTP " + code);
+            Probe p = new Probe();
+            p.total = conn.getContentLength();
+            p.range = code == 206;
+            String range = conn.getHeaderField("Content-Range");
+            if (range != null && range.contains("/")) {
+                try { p.total = Long.parseLong(range.substring(range.lastIndexOf('/') + 1).trim()); } catch (Exception ignored) {}
+            }
+            if (code == 200) {
+                String accept = conn.getHeaderField("Accept-Ranges");
+                p.range = accept != null && accept.toLowerCase(java.util.Locale.US).contains("bytes");
+            }
+            return p;
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private List<String> orderBySpeed(List<String> urls) {
-        List<String> r = new ArrayList<String>();
-        List<Object[]> cost = new ArrayList<Object[]>();
-        for (String u : urls) {
-            long t0 = System.currentTimeMillis();
-            long c;
-            try {
-                probe(u, false);
-                c = System.currentTimeMillis() - t0;
-            } catch (Exception e) {
-                c = Long.MAX_VALUE / 2 + cost.size();
-            }
-            cost.add(new Object[]{u, Long.valueOf(c)});
+        List<long[]> scored = new ArrayList<>();
+        for (String url : urls) {
+            long start = System.currentTimeMillis();
+            boolean ok = false;
+            try { probe(url); ok = true; } catch (Exception ignored) {}
+            scored.add(new long[]{ok ? 0 : 1, ok ? System.currentTimeMillis() - start : Long.MAX_VALUE});
         }
-        for (int i = 0; i < cost.size(); i++) {
-            int best = 0;
-            for (int j = 1; j < cost.size(); j++) {
-                if (((Long) cost.get(j)[1]).longValue() < ((Long) cost.get(best)[1]).longValue()) {
-                    best = j;
-                }
-            }
-            r.add((String) cost.remove(best)[0]);
-        }
-        return r;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < urls.size(); i++) order.add(i);
+        Collections.sort(order, (a, b) -> {
+            int c = Long.compare(scored.get(a)[0], scored.get(b)[0]);
+            return c != 0 ? c : Long.compare(scored.get(a)[1], scored.get(b)[1]);
+        });
+        List<String> out = new ArrayList<>();
+        for (int i : order) out.add(urls.get(i));
+        return out;
+    }
+
+    private HttpURLConnection connect(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(12000);
+        c.setReadTimeout(25000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", UA);
+        return c;
+    }
+
+    private static String host(String url) {
+        try { return new URL(url).getHost(); } catch (Exception e) { return "未知线路"; }
+    }
+
+    private static String message(Exception e) {
+        return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
     private static final class Probe {
@@ -122,262 +302,7 @@ public final class Downloader {
         boolean range;
     }
 
-    private Probe probe(String url, boolean body) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        try {
-            c.setConnectTimeout(12000);
-            c.setReadTimeout(20000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", UA);
-            c.setRequestProperty("Range", "bytes=0-0");
-            c.connect();
-            int code = c.getResponseCode();
-            Probe p = new Probe();
-            String cr = c.getHeaderField("Content-Range");
-            if (code == 206) {
-                p.range = true;
-                if (cr != null && cr.indexOf('/') > 0) {
-                    try {
-                        p.total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim());
-                    } catch (NumberFormatException ignored) {
-                        p.total = 0;
-                    }
-                }
-            } else if (code == 200) {
-                p.total = c.getContentLength();
-                String ar = c.getHeaderField("Accept-Ranges");
-                p.range = ar != null && ar.toLowerCase().contains("bytes");
-            } else {
-                throw new IllegalStateException("HTTP " + code);
-            }
-            return p;
-        } finally {
-            c.disconnect();
-        }
-    }
-
-    private void fetch(String url, File dest, Listener listener) throws Exception {
-        Probe p = probe(url, false);
-        long total = p.total;
-        File part = new File(dest.getAbsolutePath() + ".part");
-        if (part.exists() && total > 0 && part.length() == total) {
-            finish(part, dest, listener);
-            return;
-        }
-        if (part.exists() && !part.delete()) {
-            throw new IllegalStateException("无法清理旧临时文件");
-        }
-        final AtomicLong done = new AtomicLong(0);
-        if (p.range && total > MIN_SPLIT) {
-            splitFetch(url, part, total, done, listener);
-        } else {
-            singleFetch(url, part, total, done, listener);
-        }
-        if (cancelled) {
-            part.delete();
-            throw new Cancelled();
-        }
-        finish(part, dest, listener);
-    }
-
-    private void finish(File part, File dest, Listener listener) {
-        if (dest.exists() && !dest.delete()) {
-            throw new IllegalStateException("目标文件被占用");
-        }
-        if (!part.renameTo(dest)) {
-            throw new IllegalStateException("重命名失败");
-        }
-        if (listener != null) {
-            listener.onDone(dest);
-        }
-    }
-
-    private void splitFetch(String url, File part, final long total, final AtomicLong done,
-                            Listener listener) throws Exception {
-        RandomAccessFile raf = new RandomAccessFile(part, "rw");
-        raf.setLength(total);
-        raf.close();
-        long chunk = total / PARTS;
-        List<Thread> threads = new ArrayList<Thread>();
-        final AtomicReference<Exception> err = new AtomicReference<Exception>();
-        for (int i = 0; i < PARTS; i++) {
-            final long start = i * chunk;
-            final long end = (i == PARTS - 1) ? total - 1 : (start + chunk - 1);
-            Thread t = new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        rangeFetch(url, part, start, end, done);
-                    } catch (Exception e) {
-                        err.compareAndSet(null, e);
-                    }
-                }
-            }, "vezfim-part-" + i);
-            t.setDaemon(true);
-            threads.add(t);
-            t.start();
-        }
-        long lastDone = 0;
-        long lastTime = System.currentTimeMillis();
-        while (true) {
-            boolean alive = false;
-            for (int i = 0; i < threads.size(); i++) {
-                if (threads.get(i).isAlive()) {
-                    alive = true;
-                    break;
-                }
-            }
-            long now = System.currentTimeMillis();
-            long d = done.get();
-            if (listener != null) {
-                listener.onProgress(d, total, speed(lastDone, d, now - lastTime));
-            }
-            lastDone = d;
-            lastTime = now;
-            if (cancelled) {
-                throw new Cancelled();
-            }
-            if (err.get() != null) {
-                throw err.get();
-            }
-            if (!alive) {
-                break;
-            }
-            Thread.sleep(350);
-        }
-        long len = part.length();
-        if (len != total) {
-            part.delete();
-            throw new IllegalStateException("分块校验失败，已回退重试");
-        }
-    }
-
-    private void rangeFetch(String url, File part, long start, long end, AtomicLong done) throws Exception {
-        HttpURLConnection c = null;
-        RandomAccessFile raf = null;
-        InputStream in = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(12000);
-            c.setReadTimeout(25000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", UA);
-            c.setRequestProperty("Range", "bytes=" + start + "-" + end);
-            c.connect();
-            int code = c.getResponseCode();
-            if (code != 206 && code != 200) {
-                throw new IllegalStateException("分块 HTTP " + code);
-            }
-            raf = new RandomAccessFile(part, "rw");
-            raf.seek(start);
-            in = c.getInputStream();
-            byte[] buf = new byte[96 * 1024];
-            long remain = end - start + 1;
-            while (remain > 0 && !cancelled) {
-                int n = in.read(buf, 0, (int) Math.min(buf.length, remain));
-                if (n <= 0) {
-                    break;
-                }
-                raf.write(buf, 0, n);
-                remain -= n;
-                done.addAndGet(n);
-            }
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Exception ignored) {
-                }
-            }
-            if (raf != null) {
-                try {
-                    raf.close();
-                } catch (Exception ignored) {
-                }
-            }
-            if (c != null) {
-                c.disconnect();
-            }
-        }
-    }
-
-    private void singleFetch(String url, File part, long total, AtomicLong done,
-                            Listener listener) throws Exception {
-        HttpURLConnection c = null;
-        InputStream in = null;
-        java.io.FileOutputStream out = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(12000);
-            c.setReadTimeout(25000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", UA);
-            c.connect();
-            int code = c.getResponseCode();
-            if (code != 200 && code != 206) {
-                throw new IllegalStateException("HTTP " + code);
-            }
-            if (total <= 0) {
-                total = c.getContentLength();
-            }
-            in = c.getInputStream();
-            out = new java.io.FileOutputStream(part);
-            byte[] buf = new byte[128 * 1024];
-            long lastDone = 0;
-            long lastTime = System.currentTimeMillis();
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                if (cancelled) {
-                    throw new Cancelled();
-                }
-                out.write(buf, 0, n);
-                done.addAndGet(n);
-                long now = System.currentTimeMillis();
-                if (listener != null && now - lastTime >= 300) {
-                    listener.onProgress(done.get(), total, speed(lastDone, done.get(), now - lastTime));
-                    lastDone = done.get();
-                    lastTime = now;
-                }
-            }
-            out.flush();
-            if (listener != null) {
-                listener.onProgress(done.get(), total <= 0 ? done.get() : total, 0);
-            }
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (Exception ignored) {
-                }
-            }
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Exception ignored) {
-                }
-            }
-            if (c != null) {
-                c.disconnect();
-            }
-        }
-    }
-
-    private static long speed(long lastDone, long nowDone, long ms) {
-        if (ms <= 0) {
-            return 0;
-        }
-        return (nowDone - lastDone) * 1000L / ms;
-    }
-
-    private static String hostOf(String u) {
-        try {
-            return new URL(u).getHost();
-        } catch (Exception e) {
-            return u;
-        }
-    }
-
     private static final class Cancelled extends Exception {
-        private static final long serialVersionUID = 1L;
+        Cancelled() { super("cancelled"); }
     }
 }

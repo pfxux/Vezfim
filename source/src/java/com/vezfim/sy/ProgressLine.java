@@ -7,49 +7,26 @@ import android.graphics.RectF;
 import android.view.View;
 
 public class ProgressLine extends View {
+    private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float progress;
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-    private final int trackColor;
-    private final int barColor;
-    private float progress = 0f;
-
-    public ProgressLine(Context c, int trackColor, int barColor) {
+    public ProgressLine(Context c, int trackColor, int fillColor) {
         super(c);
-        this.trackColor = trackColor;
-        this.barColor = barColor;
+        track.setColor(trackColor);
+        fill.setColor(fillColor);
     }
 
     public void setProgress(float p) {
-        if (p < 0f) {
-            p = 0f;
-        }
-        if (p > 1f) {
-            p = 1f;
-        }
-        progress = p;
+        progress = Math.max(0f, Math.min(1f, p));
         invalidate();
-    }
-
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        super.onMeasure(widthSpec, heightSpec);
-        setMeasuredDimension(getMeasuredWidth(), Ui.dp(getContext(), 6));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float h = getHeight();
-        float r = h / 2f;
-        rect.set(0, 0, getWidth(), h);
-        paint.setColor(trackColor);
-        canvas.drawRoundRect(rect, r, r, paint);
-        float w = getWidth() * progress;
-        if (w > 0) {
-            rect.set(0, 0, Math.max(h, w), h);
-            paint.setColor(barColor);
-            canvas.drawRoundRect(rect, r, r, paint);
-        }
+        float r = getHeight() / 2f;
+        canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, track);
+        if (progress > 0) canvas.drawRoundRect(new RectF(0, 0, getWidth() * progress, getHeight()), r, r, fill);
     }
 }

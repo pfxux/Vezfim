@@ -2,216 +2,234 @@ package com.vezfim.sy;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.util.DisplayMetrics;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 
 public class LaunchActivity extends Activity {
-
     private FrameLayout layer;
+    private LinearLayout stage;
     private LinearLayout bar;
     private View ball;
-    private boolean barVisible = true;
+    private TextView console;
+    private EditText command;
     private File image;
-
-    private float downX;
-    private float downY;
-    private int startLeft;
-    private int startTop;
-    private boolean moved;
+    private boolean fullscreen;
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         String path = getIntent().getStringExtra("path");
-        image = path == null ? null : new File(path);
-
+        if (path != null) image = new File(path);
         layer = new FrameLayout(this);
-        layer.setBackgroundColor(0xFF07080A);
+        layer.setBackgroundColor(Ui.BG_DARK);
         setContentView(layer);
-
-        layer.addView(stage());
-
-        bar = actionBar();
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        blp.gravity = Gravity.BOTTOM;
-        layer.addView(bar, blp);
-
-        if (Prefs.ballEnabled(this)) {
-            layer.addView(makeBall());
-        }
+        buildStage();
+        buildBar();
+        if (Prefs.ballEnabled(this)) layer.addView(makeBall());
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
-    private View stage() {
-        LinearLayout col = Ui.vbox(this);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-        lp.setMargins(Ui.dp(this, 14), Ui.dp(this, 26), Ui.dp(this, 14), Ui.dp(this, 118));
-        col.setLayoutParams(lp);
-        col.setBackground(Ui.roundStroke(0xFF0B0D11, Ui.dp(this, 18), 0xFF23262D, 1));
-        int pad = Ui.dp(this, 16);
-        col.setPadding(pad, pad, pad, pad);
+    private void buildStage() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        stage = Ui.vbox(this);
+        stage.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 130));
+        scroll.addView(stage);
+        layer.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout head = Ui.hbox(this);
-        head.addView(Ui.pill(this, "运行界面", Ui.ACCENT, 0xFF16223F));
-        TextView resTag = Ui.pill(this, Prefs.resolution(this), 0xFF98A1AE, 0xFF1A1D23);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = Ui.dp(this, 8);
-        head.addView(resTag, plp);
-        col.addView(head);
+        head.addView(Ui.pill(this, "运行演示", Ui.ACCENT, Ui.SOFT_DARK));
+        TextView resolution = Ui.pill(this, Prefs.resolution(this), Ui.SUB_DARK, Ui.CARD_DARK);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2);
+        rp.leftMargin = Ui.dp(this, 8);
+        head.addView(resolution, rp);
+        stage.addView(head);
 
-        TextView name = Ui.text(this, image == null ? "未选择镜像" : image.getName(), 16f, 0xFFF3F5F9);
-        name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        name.setPadding(0, Ui.dp(this, 12), 0, 0);
-        col.addView(name);
+        TextView title = Ui.text(this, image == null ? "未选择镜像" : image.getName(), 21, Ui.TEXT_DARK);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setPadding(0, Ui.dp(this, 18), 0, 0);
+        stage.addView(title);
+        String info = image == null ? "返回上一页选择镜像文件" :
+                Ui.humanSize(image.length()) + "  ·  " + Prefs.cpuCores(this) + " 核  ·  " + Prefs.memoryMb(this) + " MB  ·  " + Prefs.displayLink(this);
+        TextView meta = Ui.text(this, info, 12, Ui.SUB_DARK);
+        meta.setPadding(0, Ui.dp(this, 6), 0, 0);
+        stage.addView(meta);
 
-        TextView meta = Ui.text(this, image == null
-                ? "返回上一页选择一个镜像文件"
-                : Ui.humanSize(image.length()) + " · " + Prefs.cpuCores(this) + " 核 · "
-                + Prefs.memoryMb(this) + " MB 内存 · " + Prefs.displayLink(this), 12f, 0xFF98A1AE);
-        meta.setPadding(0, Ui.dp(this, 5), 0, 0);
-        col.addView(meta);
+        LinearLayout notice = Ui.vbox(this);
+        notice.setPadding(Ui.dp(this, 15), Ui.dp(this, 13), Ui.dp(this, 15), Ui.dp(this, 13));
+        notice.setBackground(Ui.roundStroke(Ui.CARD_DARK, 16, Ui.STROKE_DARK, this));
+        LinearLayout.LayoutParams np = Ui.fill();
+        np.topMargin = Ui.dp(this, 18);
+        stage.addView(notice, np);
+        notice.addView(Ui.rowTitle(this, "演示模式", true));
+        notice.addView(Ui.rowSub(this, "当前版本尚未接入 QEMU / VNC。下方终端用于展示未来运行输出与命令交互，不会真正启动虚拟机。", true));
 
-        View fb = new View(this);
-        fb.setBackground(Ui.roundStroke(0xFF05060A, Ui.dp(this, 12), 0xFF1D2028, 1));
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        flp.topMargin = Ui.dp(this, 14);
-        col.addView(fb, flp);
+        LinearLayout terminal = Ui.vbox(this);
+        terminal.setPadding(Ui.dp(this, 14), Ui.dp(this, 13), Ui.dp(this, 14), Ui.dp(this, 13));
+        terminal.setBackground(Ui.roundStroke(Color.parseColor("#090C11"), 16, Ui.STROKE_DARK, this));
+        LinearLayout.LayoutParams tp = Ui.fill();
+        tp.topMargin = Ui.dp(this, 12);
+        stage.addView(terminal, tp);
+        TextView termTitle = Ui.text(this, "VEZFIM CONSOLE", 10, Ui.OK);
+        termTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        terminal.addView(termTitle);
+        console = Ui.text(this, "", 11, Ui.SUB_DARK);
+        console.setTypeface(Typeface.MONOSPACE);
+        console.setLineSpacing(Ui.dp(this, 3), 1f);
+        console.setPadding(0, Ui.dp(this, 10), 0, 0);
+        terminal.addView(console);
+        append("Vezfim 0.1.0 · interactive demo");
+        append("Engine: proot components detected");
+        append("Virtualization backend: not bundled");
+        append("Ready. Type 'help' for demo commands.");
 
-        TextView tip = Ui.text(this, "启动后进入操作布局：显示输出、输入与悬浮球已就绪；"
-                + "虚拟化引擎（QEMU / VNC）尚未内置，帧缓冲区域暂为占位。", 11.5f, 0xFF7B8391);
-        tip.setLineSpacing(Ui.dp(this, 3), 1f);
-        tip.setPadding(0, Ui.dp(this, 12), 0, 0);
-        col.addView(tip);
-        return col;
+        command = new EditText(this);
+        command.setHint("输入命令，例如 help、status、clear");
+        command.setTextColor(Ui.TEXT_DARK);
+        command.setHintTextColor(Ui.SUB_DARK);
+        command.setTextSize(12);
+        command.setSingleLine();
+        command.setPadding(Ui.dp(this, 13), Ui.dp(this, 10), Ui.dp(this, 13), Ui.dp(this, 10));
+        command.setBackground(Ui.roundStroke(Ui.CARD_DARK, 12, Ui.STROKE_DARK, this));
+        command.setOnEditorActionListener((v, actionId, event) -> { runCommand(); return true; });
+        LinearLayout.LayoutParams cp = Ui.fill();
+        cp.topMargin = Ui.dp(this, 12);
+        stage.addView(command, cp);
     }
 
-    private LinearLayout actionBar() {
-        LinearLayout box = Ui.vbox(this);
-        box.setBackgroundColor(0xFF101318);
-        box.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 18));
-
-        LinearLayout row = Ui.hbox(this);
-        row.setLayoutParams(Ui.fill());
-        String[] labels = {"返回", "键盘", "全屏", "设置", "退出"};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            TextView b = Ui.text(this, labels[i], 12f, 0xFFE6EAF2);
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
-            b.setBackground(Ui.round(0xFF1A1F27, Ui.dp(this, 11)));
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    onAction(idx);
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
-            row.addView(b, lp);
-        }
-        box.addView(row);
-        return box;
+    private void append(String line) {
+        console.append(line + "\n");
     }
 
-    private void onAction(int idx) {
-        switch (idx) {
-            case 0:
-                finish();
+    private void runCommand() {
+        String text = command.getText().toString().trim();
+        if (text.isEmpty()) return;
+        append("$ " + text);
+        switch (text.toLowerCase(java.util.Locale.US)) {
+            case "help":
+                append("Available: status, engine, image, clear, exit");
                 break;
-            case 1:
-                Toast.makeText(this, "键盘透传需内置引擎后可用", Toast.LENGTH_SHORT).show();
+            case "status":
+                append("Mode: demo · Image: " + (image == null ? "none" : image.getName()));
                 break;
-            case 2:
-                setBarVisible(!barVisible);
+            case "engine":
+                append(Engine.describe(this));
+                append(Engine.selfTest(this));
                 break;
-            case 3:
-                startActivity(new Intent(this, MainActivity.class));
+            case "image":
+                append(image == null ? "No image selected" : image.getAbsolutePath());
                 break;
-            case 4:
+            case "clear":
+                console.setText("");
+                break;
+            case "exit":
                 finish();
                 break;
             default:
-                break;
+                append("Command not found. Type 'help'.");
         }
+        command.setText("");
     }
 
-    private void setBarVisible(boolean visible) {
-        barVisible = visible;
-        bar.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (ball != null) {
-            ball.setVisibility(visible ? View.VISIBLE : View.GONE);
+    private void buildBar() {
+        bar = Ui.vbox(this);
+        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 9), Ui.dp(this, 10), Ui.dp(this, 12));
+        bar.setBackgroundColor(Ui.CARD_DARK);
+        LinearLayout row = Ui.hbox(this);
+        String[] labels = {"返回", "键盘", "全屏", "设置", "退出"};
+        for (int i = 0; i < labels.length; i++) {
+            final int action = i;
+            TextView b = Ui.text(this, labels[i], 12, i == 4 ? Ui.DANGER : Ui.TEXT_DARK);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10));
+            b.setBackground(Ui.round(i == 0 ? Ui.SOFT_DARK : Ui.CARD_DARK, 11, this));
+            b.setOnClickListener(v -> onAction(action));
+            row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        bar.addView(row);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        layer.addView(bar, p);
     }
 
     private View makeBall() {
-        final TextView b = Ui.text(this, "V", 15f, 0xFFFFFFFF);
+        TextView b = Ui.text(this, "V", 18, Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 25)));
+        b.setBackground(Ui.round(Ui.ACCENT, 30, this));
         b.setAlpha(Prefs.ballAlpha(this) / 255f);
-
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        final int screenW = dm.widthPixels;
-        final int screenH = dm.heightPixels;
-        int size = Ui.dp(this, 50);
-
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-        lp.gravity = Gravity.TOP | Gravity.LEFT;
-        lp.leftMargin = screenW - size - Ui.dp(this, 16);
-        lp.topMargin = screenH - size - Ui.dp(this, 190);
-        b.setLayoutParams(lp);
-        ball = b;
-
-        b.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
-                int action = e.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    downX = e.getRawX();
-                    downY = e.getRawY();
-                    startLeft = p.leftMargin;
-                    startTop = p.topMargin;
-                    moved = false;
-                    v.setAlpha(1f);
+        int size = Ui.dp(this, 54);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.END);
+        p.rightMargin = Ui.dp(this, 16);
+        p.bottomMargin = Ui.dp(this, 88);
+        b.setLayoutParams(p);
+        final float[] down = new float[2];
+        final int[] origin = new int[2];
+        final boolean[] moved = {false};
+        b.setOnTouchListener((v, event) -> {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX(); down[1] = event.getRawY();
+                    origin[0] = lp.leftMargin; origin[1] = lp.topMargin;
+                    moved[0] = false;
                     return true;
-                }
-                if (action == MotionEvent.ACTION_MOVE) {
-                    int dx = (int) (e.getRawX() - downX);
-                    int dy = (int) (e.getRawY() - downY);
-                    if (Math.abs(dx) > Ui.dp(LaunchActivity.this, 6)
-                            || Math.abs(dy) > Ui.dp(LaunchActivity.this, 6)) {
-                        moved = true;
-                    }
-                    p.leftMargin = Math.max(0, Math.min(screenW - v.getWidth(), startLeft + dx));
-                    p.topMargin = Math.max(0, Math.min(screenH - v.getHeight(), startTop + dy));
-                    v.setLayoutParams(p);
+                case android.view.MotionEvent.ACTION_MOVE:
+                    int dx = Math.round(event.getRawX() - down[0]);
+                    int dy = Math.round(event.getRawY() - down[1]);
+                    if (Math.abs(dx) + Math.abs(dy) > 10) moved[0] = true;
+                    lp.leftMargin = Math.max(0, Math.min(layer.getWidth() - size, origin[0] - dx));
+                    lp.topMargin = Math.max(0, Math.min(layer.getHeight() - size, origin[1] - dy));
+                    lp.gravity = Gravity.TOP | Gravity.LEFT;
+                    v.setLayoutParams(lp);
                     return true;
-                }
-                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    v.setAlpha(Prefs.ballAlpha(LaunchActivity.this) / 255f);
-                    if (!moved && action == MotionEvent.ACTION_UP) {
-                        setBarVisible(!barVisible);
-                    }
+                case android.view.MotionEvent.ACTION_UP:
+                    if (!moved[0]) bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
                     return true;
-                }
-                return false;
             }
+            return false;
         });
         return b;
+    }
+
+    private void onAction(int action) {
+        switch (action) {
+            case 0: finish(); break;
+            case 1:
+                command.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(command, InputMethodManager.SHOW_IMPLICIT);
+                break;
+            case 2:
+                fullscreen = !fullscreen;
+                if (fullscreen) {
+                    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(0);
+                }
+                break;
+            case 3:
+                Intent i = new Intent(this, MainActivity.class);
+                i.putExtra("tab", 2);
+                startActivity(i);
+                break;
+            case 4: finish(); break;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        layer = null;
     }
 }
