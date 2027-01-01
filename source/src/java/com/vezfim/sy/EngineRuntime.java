@@ -137,6 +137,7 @@ public final class EngineRuntime {
         }
         for (String c : command) b.command().add(c);
         b.environment().put("PROOT_LOADER", Engine.loader(ctx).getAbsolutePath());
+        b.environment().put("LD_LIBRARY_PATH", Engine.dir(ctx).getAbsolutePath() + ":" + Engine.nativeDir(ctx).getAbsolutePath());
         b.environment().put("PROOT_NO_SECCOMP", "1");
         b.environment().put("PROOT_TMP_DIR", ctx.getCacheDir().getAbsolutePath());
         b.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
