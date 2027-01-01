@@ -33,9 +33,22 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     @Override
     public View build() {
         LinearLayout root = Ui.vbox(act);
-        root.addView(Ui.pageTitle(act, "下载镜像", dark()));
-        root.addView(Ui.pageSub(act, "多线路测速、分块并发与断点续传，镜像保存在应用私有目录。", dark()));
+        root.addView(Ui.pageTitle(act, "ROM 市场", dark()));
+        root.addView(Ui.pageSub(act, "浏览 AOSP / LineageOS / PixelOS 等通用 Android ROM，支持多线路测速、分块并发、断点续传与本地导入。", dark()));
         root.addView(dashboard());
+        LinearLayout importRow = Ui.hbox(act);
+        TextView importBtn = Ui.quietButton(act, "导入本地 ROM / RootFS");
+        importBtn.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            try { act.startActivityForResult(i, 1401); } catch (Exception ignored) {}
+        });
+        importRow.addView(importBtn, Ui.weight());
+        LinearLayout.LayoutParams ir = Ui.fill();
+        ir.topMargin = Ui.dp(act, 8);
+        importRow.setLayoutParams(ir);
+        root.addView(importRow);
         root.addView(searchBox());
         root.addView(toolbar());
         listBox = Ui.vbox(act);
@@ -309,5 +322,37 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     @Override public void onShow() { DownloadManager.observe(this); }
     @Override public void onHide() { DownloadManager.unobserve(this); }
     @Override public void onStateChanged() { syncProgress(); }
-    @Override public String title() { return "下载镜像"; }
+    public void onResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != 1401 || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        String name = uri.getLastPathSegment();
+        try (android.database.Cursor c = act.getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex("_display_name");
+                if (idx >= 0 && c.getString(idx) != null) name = c.getString(idx);
+            }
+        } catch (Exception ignored) {}
+        final String fileName = MirrorStore.sanitize(name == null ? "rom.img" : name);
+        if (!MirrorStore.isImage(fileName) && !RootFs.isArchive(fileName)) {
+            android.widget.Toast.makeText(act, "支持 .iso / .img / .qcow2 / .raw / .tar / .tar.gz / .tgz", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.Toast.makeText(act, "正在导入…", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try (java.io.InputStream in = act.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new Exception("无法读取文件");
+                File f = store.importFrom(in, fileName);
+                act.runOnUiThread(() -> {
+                    String tip = RootFs.isArchive(fileName) ? "已导入 " + f.getName() + "，可在「虚拟机」中新建实例"
+                            : "已导入 " + f.getName();
+                    android.widget.Toast.makeText(act, tip, android.widget.Toast.LENGTH_SHORT).show();
+                    redraw();
+                });
+            } catch (Exception e) {
+                act.runOnUiThread(() -> android.widget.Toast.makeText(act, "导入失败：" + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
+            }
+        }, "vezfim-rom-import").start();
+    }
+
+    @Override public String title() { return "ROM 市场"; }
 }

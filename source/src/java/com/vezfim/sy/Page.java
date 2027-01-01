@@ -15,4 +15,13 @@ public abstract class Page {
     protected void redraw() {
         if (act instanceof MainActivity) ((MainActivity) act).render();
     }
+    protected void openSub(Page p) {
+        if (act instanceof MainActivity) ((MainActivity) act).openSub(p);
+    }
+    protected void closeSub() {
+        if (act instanceof MainActivity) ((MainActivity) act).closeSub();
+    }
+    protected void toast(String s) {
+        android.widget.Toast.makeText(act, s, android.widget.Toast.LENGTH_SHORT).show();
+    }
 }
