@@ -85,7 +85,7 @@ public class AdbPage extends Page {
         LinearLayout card = Ui.card(act, dark());
         card.addView(Ui.rowTitle(act, "连接地址与命令", dark()));
         String cmd = "adb connect 127.0.0.1:" + VezfimPrefs.adbPort(act);
-        TextView code = Ui.text(act, cmd, 13, Ui.ACCENT);
+        TextView code = Ui.text(act, cmd, 13, Ui.accent(act));
         code.setTypeface(Typeface.MONOSPACE);
         code.setPadding(Ui.dp(act, 10), Ui.dp(act, 10), Ui.dp(act, 10), Ui.dp(act, 10));
         code.setBackground(Ui.round(Ui.soft(act), 9, act));

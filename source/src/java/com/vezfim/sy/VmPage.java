@@ -71,7 +71,7 @@ public class VmPage extends Page {
     private LinearLayout metric(String value, String label) {
         LinearLayout l = Ui.vbox(act);
         l.setGravity(Gravity.CENTER);
-        TextView v = Ui.text(act, value, 17, Ui.ACCENT);
+        TextView v = Ui.text(act, value, 17, Ui.accent(act));
         v.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         v.setGravity(Gravity.CENTER);
         l.addView(v);
@@ -135,7 +135,7 @@ public class VmPage extends Page {
                 cell.setGravity(Gravity.CENTER);
                 cell.setPadding(Ui.dp(act, 4), Ui.dp(act, 9), Ui.dp(act, 4), Ui.dp(act, 9));
                 cell.setBackground(Ui.round(Ui.soft(act), 12, act));
-                cell.addView(icon(icons[j], Ui.ACCENT, 20));
+                cell.addView(icon(icons[j], Ui.accent(act), 20));
                 TextView label = Ui.text(act, labels[j], 10, Ui.textColor(act));
                 label.setGravity(Gravity.CENTER);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -196,7 +196,7 @@ public class VmPage extends Page {
         LinearLayout badge = Ui.hbox(act);
         badge.setGravity(Gravity.CENTER);
         badge.setBackground(Ui.round(Ui.soft(act), 10, act));
-        badge.addView(icon(IconView.VM, Ui.ACCENT, 20));
+        badge.addView(icon(IconView.VM, Ui.accent(act), 20));
         head.addView(badge);
         LinearLayout box = Ui.vbox(act);
         box.setLayoutParams(Ui.weight());
@@ -207,7 +207,7 @@ public class VmPage extends Page {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
         bp.leftMargin = Ui.dp(act, 10);
         head.addView(box, bp);
-        int statusColor = vm.running() ? Ui.OK : (vm.bootable() ? Ui.ACCENT : Ui.WARN);
+        int statusColor = vm.running() ? Ui.OK : (vm.bootable() ? Ui.accent(act) : Ui.WARN);
         head.addView(Ui.pill(act, vm.status(), statusColor, Ui.soft(act)));
         card.addView(head);
 

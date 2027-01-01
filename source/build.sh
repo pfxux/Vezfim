@@ -28,9 +28,9 @@ cp -r "$ROOT/lib/arm64-v8a" "$BUILD/lib/"
 "$BT/zipalign" -f -p 4 "$BUILD/app-unsigned.apk" "$BUILD/app-aligned.apk"
 if [[ -f "$ROOT/vezfim-release.keystore" ]]; then
   "$BT/apksigner" sign --ks "$ROOT/vezfim-release.keystore" --ks-key-alias vezfim \
-    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.3.0.apk" "$BUILD/app-aligned.apk"
+    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.4.0.apk" "$BUILD/app-aligned.apk"
 else
-  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.3.0.apk"
+  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.4.0.apk"
 fi
-"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.3.0.apk"
-echo "Built: $ROOT/Vezfim_0.3.0.apk"
+"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.4.0.apk"
+echo "Built: $ROOT/Vezfim_0.4.0.apk"

@@ -2,6 +2,7 @@ package com.vezfim.sy;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -25,6 +26,10 @@ public class SettingsPage extends Page {
                     Prefs.set(act, Prefs.KEY_THEME, "浅色".equals(value) ? "light" : "深色".equals(value) ? "dark" : "system");
                     redraw();
                 }));
+        root.addView(accentCard());
+        root.addView(chipCard("字体大小", "全局界面文字大小，适合视力不同的用户",
+                new String[]{"小", "标准", "大", "特大"}, Prefs.font(act),
+                value -> { Prefs.set(act, Prefs.KEY_FONT, value); redraw(); }));
 
         root.addView(Ui.sectionHeader(act, "下载", dark()));
         root.addView(chipCard("默认排序", "下载页资源的默认排列方式",
@@ -32,6 +37,23 @@ public class SettingsPage extends Page {
                         Prefs.set(act, Prefs.KEY_SORT, "体积优先".equals(value) ? "size" : "名称排序".equals(value) ? "name" : "recommended")));
         root.addView(toggleCard("仅 Wi-Fi 下载", "使用移动网络时暂停发起新下载", Prefs.wifiOnly(act),
                 () -> { Prefs.set(act, Prefs.KEY_WIFI_ONLY, !Prefs.wifiOnly(act)); redraw(); }));
+        root.addView(chipCard("下载限速", "限制下载速度，避免占满网络（0 = 不限速）",
+                new String[]{"不限速", "512 KB/s", "1 MB/s", "4 MB/s", "8 MB/s"}, speedLimitLabel(),
+                value -> {
+                    long v = "不限速".equals(value) ? 0
+                            : value.startsWith("512") ? 512 * 1024L
+                            : value.startsWith("1 ") ? 1024 * 1024L
+                            : value.startsWith("4 ") ? 4 * 1024 * 1024L : 8 * 1024 * 1024L;
+                    Prefs.set(act, Prefs.KEY_LIMIT, v);
+                    Downloader.limitBytesPerSec = v;
+                    redraw();
+                }));
+        root.addView(chipCard("下载分块", "并发分块数，越多越快但更吃网络（1 = 单线程）",
+                new String[]{"1 块", "2 块", "4 块", "8 块"}, Prefs.chunks(act) + " 块",
+                value -> {
+                    Prefs.set(act, Prefs.KEY_CHUNKS, Integer.parseInt(value.replace(" 块", "")));
+                    redraw();
+                }));
 
         root.addView(Ui.sectionHeader(act, "显示与资源", dark()));
         root.addView(chipCard("屏幕分辨率", "运行界面使用的显示尺寸",
@@ -62,16 +84,44 @@ public class SettingsPage extends Page {
         root.addView(toggleCard("增强模式", "提升渲染与滚动流畅度", Prefs.enhance(act),
                 () -> { Prefs.set(act, Prefs.KEY_ENHANCE, !Prefs.enhance(act)); redraw(); }));
 
+        root.addView(Ui.sectionHeader(act, "安全", dark()));
+        LinearLayout lockCard = Ui.card(act, dark());
+        LinearLayout lockRow = Ui.hbox(act);
+        LinearLayout lockBox = Ui.vbox(act);
+        lockBox.setLayoutParams(Ui.weight());
+        lockBox.addView(Ui.rowTitle(act, "应用锁", dark()));
+        lockBox.addView(Ui.rowSub(act, VezfimPrefs.lockEnabled(act)
+                ? "已开启，每次打开 App 需要 4 位 PIN 解锁。" : "设置 4 位 PIN，防止别人乱动你的虚拟机。", dark()));
+        lockRow.addView(lockBox);
+        TextView lockBtn = Ui.quietButton(act, VezfimPrefs.lockEnabled(act) ? "修改 / 关闭" : "开启");
+        lockBtn.setOnClickListener(v -> editPin());
+        lockRow.addView(lockBtn);
+        lockCard.addView(lockRow);
+        root.addView(lockCard);
+
+        root.addView(Ui.sectionHeader(act, "引擎", dark()));
+        root.addView(chipCard("定时关机", "虚拟机运行指定时长后自动停止，防止忘记关机耗电",
+                new String[]{"不关机", "15 分钟", "30 分钟", "60 分钟", "120 分钟"}, autoOffLabel(),
+                value -> {
+                    Prefs.set(act, Prefs.KEY_AUTO_OFF,
+                            "不关机".equals(value) ? 0 : Integer.parseInt(value.replace(" 分钟", "")));
+                    redraw();
+                }));
+        root.addView(toggleCard("画面常亮", "打开虚拟机画面时不自动锁屏", Prefs.keepScreenOn(act),
+                () -> { Prefs.set(act, Prefs.KEY_KEEP_ON, !Prefs.keepScreenOn(act)); redraw(); }));
+
         root.addView(Ui.sectionHeader(act, "新手与设备", dark()));
         LinearLayout guideCard = Ui.card(act, dark());
         LinearLayout guideRow = Ui.hbox(act);
         LinearLayout guideBox = Ui.vbox(act);
         guideBox.setLayoutParams(Ui.weight());
-        guideBox.addView(Ui.rowTitle(act, "新手教程", dark()));
-        guideBox.addView(Ui.rowSub(act, "6 张图卡，3 分钟学会怎么下载、创建和开机。", dark()));
+        guideBox.addView(Ui.rowTitle(act, "新手引导", dark()));
+        guideBox.addView(Ui.rowSub(act, "悬浮提示一步步讲：先说常用功能，再说不同点。", dark()));
         guideRow.addView(guideBox);
-        TextView guideBtn = Ui.quietButton(act, "打开教程");
-        guideBtn.setOnClickListener(v -> openSub(new GuidePage(act)));
+        TextView guideBtn = Ui.quietButton(act, "打开引导");
+        guideBtn.setOnClickListener(v -> {
+            if (act instanceof MainActivity) ((MainActivity) act).showFloatingTips();
+        });
         guideRow.addView(guideBtn);
         guideCard.addView(guideRow);
         root.addView(guideCard);
@@ -167,12 +217,89 @@ public class SettingsPage extends Page {
 
         root.addView(Ui.sectionHeader(act, "关于", dark()));
         LinearLayout about = Ui.card(act, dark());
-        about.addView(Ui.rowTitle(act, "Vezfim 0.3.0", dark()));
-        about.addView(Ui.rowSub(act, "新增 QEMU 引擎与内置 VNC 画面，支持 ISO / IMG / QCOW2 / RAW 与 RootFS；首页改版、新手教程、设备体检与一键智能配置，小白也能三步开机。", dark()));
+        about.addView(Ui.rowTitle(act, "Vezfim 0.4.0", dark()));
+        about.addView(Ui.rowSub(act, "下载系统全面修复加固：多线路自选、一键测速、断点重试、SHA-256 自动校验；系统目录扩充到 14 个可直下系统；新手教程改为悬浮提示；新增应用锁、主题色、字体大小、限速分块、定时关机、诊断中心、存储清理、下载历史等特色功能。", dark()));
         about.addView(Ui.rowSub(act, "启动引擎：QEMU 11.1.4（完整电脑模拟）+ 内置 proot（轻量 RootFS），均随应用内置，不依赖第三方引擎。", dark()));
         about.addView(Ui.rowSub(act, "设备：" + DeviceProfile.summary(act), dark()));
         root.addView(about);
         return root;
+    }
+
+    /** 独家功能：主题色自选（6 色）。 */
+    private View accentCard() {
+        LinearLayout card = Ui.card(act, dark());
+        card.addView(Ui.rowTitle(act, "主题色", dark()));
+        card.addView(Ui.rowSub(act, "挑一个喜欢的颜色，整个 App 跟着换。", dark()));
+        LinearLayout row = Ui.hbox(act);
+        int current = Prefs.accentIndex(act);
+        for (int i = 0; i < Theme.ACCENTS.length; i++) {
+            final int idx = i;
+            int color = Theme.ACCENTS[i][0];
+            TextView swatch = Ui.text(act, current == i ? "✓" : "", 13, Color.WHITE);
+            swatch.setGravity(Gravity.CENTER);
+            swatch.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            swatch.setBackground(Ui.round(color, 15, act));
+            swatch.setOnClickListener(v -> {
+                Prefs.set(act, Prefs.KEY_ACCENT, idx);
+                toast("主题色已切换：" + Theme.ACCENT_NAMES[idx]);
+                redraw();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(act, 30), Ui.dp(act, 30));
+            p.weight = 1;
+            row.addView(swatch, p);
+        }
+        LinearLayout.LayoutParams rp = Ui.fill();
+        rp.topMargin = Ui.dp(act, 12);
+        card.addView(row, rp);
+        return card;
+    }
+
+    private String speedLimitLabel() {
+        long v = Prefs.speedLimit(act);
+        if (v <= 0) return "不限速";
+        if (v >= 1024 * 1024) return (v / 1024 / 1024) + " MB/s";
+        return "512 KB/s";
+    }
+
+    private String autoOffLabel() {
+        int v = Prefs.autoShutdownMin(act);
+        return v <= 0 ? "不关机" : v + " 分钟";
+    }
+
+    /** 独家功能：应用锁 PIN 设置 / 修改 / 关闭。 */
+    private void editPin() {
+        LinearLayout box = Ui.vbox(act);
+        int pad = Ui.dp(act, 20);
+        box.setPadding(pad, pad, pad, Ui.dp(act, 6));
+        android.widget.EditText input = new android.widget.EditText(act);
+        input.setHint(VezfimPrefs.lockEnabled(act) ? "输入新的 4 位 PIN" : "设置 4 位数字 PIN");
+        input.setTextSize(14 * Theme.fontScale(act));
+        input.setTextColor(Ui.textColor(act));
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setBackground(Ui.roundStroke(Ui.cardColor(act), 12, Ui.stroke(act), act));
+        input.setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10));
+        box.addView(input);
+        new android.app.AlertDialog.Builder(act)
+                .setTitle("应用锁")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setNeutralButton("关闭应用锁", (d, w) -> {
+                    VezfimPrefs.setPin(act, "");
+                    toast("应用锁已关闭");
+                    redraw();
+                })
+                .setPositiveButton("保存", (d, w) -> {
+                    String v = input.getText().toString().trim();
+                    if (v.length() == 4 && v.matches("[0-9]+")) {
+                        VezfimPrefs.setPin(act, v);
+                        toast("应用锁已开启，下次打开需要解锁");
+                    } else {
+                        toast("PIN 必须是 4 位数字");
+                    }
+                    redraw();
+                })
+                .show();
     }
 
     private View chipCard(String title, String subtitle, String[] values, String selected, java.util.function.Consumer<String> callback) {
@@ -184,7 +311,7 @@ public class SettingsPage extends Page {
         LinearLayout chips = Ui.hbox(act);
         for (String value : values) {
             boolean active = value.equals(selected);
-            TextView chip = Ui.text(act, value, 12, active ? Ui.ACCENT : Ui.subColor(act));
+            TextView chip = Ui.text(act, value, 12, active ? Ui.accent(act) : Ui.subColor(act));
             chip.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(Ui.dp(act, 13), Ui.dp(act, 9), Ui.dp(act, 13), Ui.dp(act, 9));
@@ -225,7 +352,7 @@ public class SettingsPage extends Page {
         box.addView(Ui.rowTitle(act, title, dark()));
         box.addView(Ui.rowSub(act, subtitle, dark()));
         row.addView(box);
-        TextView label = Ui.text(act, value + "%", 12, Ui.ACCENT);
+        TextView label = Ui.text(act, value + "%", 12, Ui.accent(act));
         label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         row.addView(label);
         card.addView(row);

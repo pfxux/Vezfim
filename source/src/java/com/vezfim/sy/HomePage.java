@@ -2,6 +2,7 @@ package com.vezfim.sy;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -12,7 +13,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.List;
 
-/** 首页：小白也能看懂的三步流程 + 一键智能配置。 */
+/** 首页：小白三步流程 + 一键智能配置 + 快速恢复 + 每日贴士 + 工具箱入口。 */
 public class HomePage extends Page {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean busy;
@@ -23,9 +24,6 @@ public class HomePage extends Page {
     @Override
     public View build() {
         LinearLayout root = Ui.vbox(act);
-        root.addView(Ui.pageTitle(act, "你好，欢迎使用 Vezfim", dark()));
-        root.addView(Ui.pageSub(act, "不用刷机、不用 Root：下载一个系统镜像，就能在手机上体验 Linux / Android / Windows。跟着下面三步走，新手也能一次成功。", dark()));
-
         root.addView(heroCard());
         root.addView(stepCard());
         if (busy) {
@@ -42,28 +40,65 @@ public class HomePage extends Page {
     private View heroCard() {
         LinearLayout card = Ui.vbox(act);
         card.setPadding(Ui.dp(act, 18), Ui.dp(act, 18), Ui.dp(act, 18), Ui.dp(act, 18));
-        card.setBackground(Ui.round(Ui.ACCENT, 18, act));
+        card.setBackground(Ui.gradient(Ui.accent(act), Ui.accentSoft(act), 20, act));
         LinearLayout.LayoutParams cp = Ui.fill();
         cp.bottomMargin = Ui.dp(act, 12);
         card.setLayoutParams(cp);
 
-        TextView title = Ui.text(act, "第一次用？先看新手教程", 17, android.graphics.Color.WHITE);
+        TextView title = Ui.text(act, "你好，这里是 Vezfim", 18, android.graphics.Color.WHITE);
         title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         card.addView(title);
-        TextView sub = Ui.text(act, "6 张图卡讲清楚：装什么、怎么装、怎么用。看完就会，大概 3 分钟。", 12, 0xFFDCE6FF);
+        TextView sub = Ui.text(act, "下载一个系统镜像，就能在手机里体验 Linux / Android / Windows。不用 Root，跟着三步走就行。", 12, 0xE6FFFFFF);
         sub.setLineSpacing(Ui.dp(act, 2), 1f);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.topMargin = Ui.dp(act, 8);
         card.addView(sub, sp);
-        TextView go = Ui.text(act, "开始看教程  >", 13, Ui.ACCENT);
-        go.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        go.setGravity(Gravity.CENTER);
-        go.setPadding(Ui.dp(act, 12), Ui.dp(act, 9), Ui.dp(act, 12), Ui.dp(act, 9));
-        go.setBackground(Ui.round(android.graphics.Color.WHITE, 12, act));
-        go.setOnClickListener(v -> openSub(new GuidePage(act)));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, -2);
-        gp.topMargin = Ui.dp(act, 14);
-        card.addView(go, gp);
+
+        // 快速恢复：上次用过的虚拟机
+        String activeId = VezfimPrefs.activeVm(act);
+        VmStore.Vm activeFound = null;
+        if (!activeId.isEmpty()) {
+            for (VmStore.Vm vm : new VmStore(act).list()) if (vm.id.equals(activeId)) { activeFound = vm; break; }
+        }
+        final VmStore.Vm active = activeFound;
+        if (active != null && active.bootable()) {
+            TextView resume = Ui.text(act, "▶ 继续上次：「" + active.name + "」 · 点击一键开机", 12, android.graphics.Color.WHITE);
+            resume.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            resume.setGravity(Gravity.CENTER);
+            resume.setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10));
+            resume.setBackground(Ui.press(Ui.round(0x33FFFFFF, 12, act)));
+            resume.setOnClickListener(v -> {
+                VezfimPrefs.setActiveVm(act, active.id);
+                Intent i = new Intent(act, LaunchActivity.class);
+                File t = active.launchTarget();
+                if (t != null) i.putExtra("path", t.getAbsolutePath());
+                act.startActivity(i);
+            });
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.topMargin = Ui.dp(act, 14);
+            card.addView(resume, rp);
+        }
+
+        LinearLayout buttons = Ui.hbox(act);
+        TextView smart = Ui.text(act, new VmStore(act).list().isEmpty() ? "一键智能配置（推荐）" : "打开我的虚拟机", 13, Ui.accent(act));
+        smart.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        smart.setGravity(Gravity.CENTER);
+        smart.setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10));
+        smart.setBackground(Ui.press(Ui.round(android.graphics.Color.WHITE, 12, act)));
+        smart.setOnClickListener(v -> smartSetup());
+        buttons.addView(smart, Ui.weight());
+        TextView guide = Ui.text(act, "新手引导", 13, android.graphics.Color.WHITE);
+        guide.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        guide.setGravity(Gravity.CENTER);
+        guide.setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10));
+        guide.setBackground(Ui.press(Ui.round(0x33FFFFFF, 12, act)));
+        guide.setOnClickListener(v -> showTips());
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(0, -2, 1);
+        gp.leftMargin = Ui.dp(act, 10);
+        buttons.addView(guide, gp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = Ui.dp(act, active != null ? 10 : 14);
+        card.addView(buttons, bp);
         return card;
     }
 
@@ -84,26 +119,23 @@ public class HomePage extends Page {
         card.addView(stepRow(3, "开机使用", canBoot ? "已就绪，点开就能启动" : "启动后会自动打开画面，触摸即可操作",
                 canBoot, () -> selectTab(2)));
 
-        TextView smart = Ui.button(act, hasVm ? "打开我的虚拟机" : "一键智能配置（推荐）", true);
-        smart.setOnClickListener(v -> smartSetup());
-        LinearLayout.LayoutParams p = Ui.fill();
-        p.topMargin = Ui.dp(act, 14);
-        card.addView(smart, p);
-        TextView hint = Ui.text(act, "智能配置会自动检测手机内存与核心数，并帮你选好镜像和引擎。", 11, Ui.subColor(act));
-        hint.setPadding(0, Ui.dp(act, 8), 0, 0);
-        card.addView(hint);
+        TextView stats = Ui.text(act, UsageStats.summary(act), 11, Ui.subColor(act));
+        stats.setPadding(0, Ui.dp(act, 10), 0, 0);
+        card.addView(stats);
         return card;
     }
 
     private View stepRow(int index, String title, String desc, boolean done, Runnable onClick) {
         LinearLayout row = Ui.hbox(act);
         row.setPadding(0, Ui.dp(act, 7), 0, Ui.dp(act, 7));
-        LinearLayout badge = Ui.hbox(act);
-        badge.setGravity(Gravity.CENTER);
-        badge.setBackground(Ui.round(done ? (dark() ? 0xFF123027 : 0xFFE7F6F0) : Ui.soft(act), 13, act));
-        if (done) badge.addView(icon(IconView.CHECK, Ui.OK, 14));
-        else {
-            TextView num = Ui.text(act, String.valueOf(index), 12, Ui.ACCENT);
+        LinearLayout badge;
+        if (done) {
+            badge = Ui.iconBadge(act, IconView.CHECK, Ui.OK, Ui.tintSoft(Ui.OK, dark()), 26, 14);
+        } else {
+            badge = Ui.vbox(act);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(Ui.round(Ui.soft(act), 13, act));
+            TextView num = Ui.text(act, String.valueOf(index), 12, Ui.accent(act));
             num.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
             badge.addView(num);
         }
@@ -115,7 +147,7 @@ public class HomePage extends Page {
         box.addView(Ui.rowTitle(act, title, dark()));
         box.addView(Ui.rowSub(act, desc, dark()));
         row.addView(Ui.pill(act, done ? "已完成" : "待完成", done ? Ui.OK : Ui.WARN,
-                done ? (dark() ? 0xFF123027 : 0xFFE7F6F0) : (dark() ? 0xFF332B18 : 0xFFFFF4DB)));
+                Ui.tintSoft(done ? Ui.OK : Ui.WARN, dark())));
         row.setOnClickListener(v -> onClick.run());
         return row;
     }
@@ -136,11 +168,11 @@ public class HomePage extends Page {
             redraw();
         });
         row.addView(apply, Ui.weight());
-        TextView guide = Ui.quietButton(act, "重新看教程");
+        TextView toolbox = Ui.quietButton(act, "进入工具箱");
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(0, -2, 1);
         gp.leftMargin = Ui.dp(act, 8);
-        guide.setOnClickListener(v -> openSub(new GuidePage(act)));
-        row.addView(guide, gp);
+        toolbox.setOnClickListener(v -> openSub(new ToolboxPage(act)));
+        row.addView(toolbox, gp);
         card.addView(row);
         return card;
     }
@@ -148,51 +180,81 @@ public class HomePage extends Page {
     private View quickCard() {
         LinearLayout card = Ui.card(act, dark());
         card.addView(Ui.sectionHeader(act, "常用入口", dark()));
-        int[] icons = {IconView.DOWNLOAD, IconView.VM, IconView.MAPPING, IconView.LOG};
-        String[] labels = {"下载系统", "我的虚拟机", "设备映射", "运行日志"};
+        int[] icons = {IconView.DOWNLOAD, IconView.VM, IconView.MAPPING, IconView.MEDIC, IconView.LOG, IconView.BULB};
+        String[] labels = {"下载系统", "我的虚拟机", "设备映射", "工具箱", "运行日志", "新手引导"};
         Runnable[] actions = {
                 () -> selectTab(1),
                 () -> selectTab(2),
                 () -> selectTab(3),
-                () -> openSub(new LogPage(act))
+                () -> openSub(new ToolboxPage(act)),
+                () -> openSub(new LogPage(act)),
+                this::showTips
         };
-        LinearLayout row = Ui.hbox(act);
-        for (int i = 0; i < icons.length; i++) {
-            LinearLayout cell = Ui.vbox(act);
-            cell.setGravity(Gravity.CENTER);
-            cell.setPadding(Ui.dp(act, 4), Ui.dp(act, 10), Ui.dp(act, 4), Ui.dp(act, 10));
-            cell.setBackground(Ui.round(Ui.soft(act), 12, act));
-            cell.addView(icon(icons[i], Ui.ACCENT, 21));
-            TextView label = Ui.text(act, labels[i], 10, Ui.textColor(act));
-            label.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = Ui.dp(act, 6);
-            cell.addView(label, lp);
-            final int idx = i;
-            cell.setOnClickListener(v -> actions[idx].run());
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i < icons.length - 1) cp.rightMargin = Ui.dp(act, 6);
-            row.addView(cell, cp);
+        for (int rowIdx = 0; rowIdx < 2; rowIdx++) {
+            LinearLayout row = Ui.hbox(act);
+            for (int j = 0; j < 3; j++) {
+                int i = rowIdx * 3 + j;
+                LinearLayout cell = Ui.vbox(act);
+                cell.setGravity(Gravity.CENTER);
+                cell.setPadding(Ui.dp(act, 4), Ui.dp(act, 10), Ui.dp(act, 4), Ui.dp(act, 10));
+                cell.setBackground(Ui.press(Ui.round(Ui.soft(act), 12, act)));
+                cell.addView(icon(icons[i], Ui.accent(act), 21));
+                TextView label = Ui.text(act, labels[i], 10, Ui.textColor(act));
+                label.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                lp.topMargin = Ui.dp(act, 6);
+                cell.addView(label, lp);
+                cell.setOnClickListener(v -> actions[i].run());
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (j < 2) cp.rightMargin = Ui.dp(act, 6);
+                row.addView(cell, cp);
+            }
+            LinearLayout.LayoutParams rp = Ui.fill();
+            rp.topMargin = rowIdx == 0 ? 0 : Ui.dp(act, 6);
+            card.addView(row, rp);
         }
-        card.addView(row);
         return card;
     }
 
+    /** 独家功能：每日小贴士（按日期轮换）。 */
     private View tipsCard() {
         LinearLayout card = Ui.card(act, dark());
-        card.addView(Ui.sectionHeader(act, "小白提示", dark()));
-        card.addView(tip("不知道选哪个系统？", "先试 Alpine Linux：体积最小、下载快、占内存少，适合第一次体验。"));
-        card.addView(tip("两个引擎有什么区别？", "QEMU 像一台完整电脑，能运行 ISO 安装盘；proot 像轻量容器，直接跑 RootFS 压缩包，更省内存。"));
-        card.addView(tip("启动失败怎么办？", "别急，打开「设置 → 运行日志」看最后几行；多数是镜像没下完整或手机内存不足。"));
+        LinearLayout head = Ui.hbox(act);
+        head.addView(Ui.iconBadge(act, IconView.BULB, Ui.accent(act), Ui.tintSoft(Ui.accent(act), dark()), 34, 16));
+        LinearLayout hb = Ui.vbox(act);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
+        hp.leftMargin = Ui.dp(act, 10);
+        hb.setLayoutParams(hp);
+        hb.addView(Ui.rowTitle(act, "每日小贴士", dark()));
+        hb.addView(Ui.rowSub(act, "每天换一条，帮你越用越熟。", dark()));
+        head.addView(hb);
+        card.addView(head);
+        String[] tips = {
+                "下载卡在 0%？点「线路」换一条，国内网络用「清华源」通常最快。",
+                "QEMU 首次启动要解压约 100 MB 引擎，之后就直接秒开。",
+                "ISO 是「安装盘」，RootFS 压缩包是「解压即用」，创建时会自动识别。",
+                "想给虚拟机「存档」？在虚拟机详情页用「快照」，玩坏了能一键读档。",
+                "下载大文件前，先到「工具箱 → 诊断中心」体检一下存储和网络。",
+                "「仅 Wi-Fi 下载」在设置里打开，出门就不怕偷跑流量了。",
+                "用「从链接下载」可以下任何直链镜像，粘贴地址就能用。",
+        };
+        int day = (int) (System.currentTimeMillis() / 86400000L);
+        String tip = tips[Math.abs(day) % tips.length];
+        TextView body = Ui.rowSub(act, tip, dark());
+        body.setLineSpacing(Ui.dp(act, 3), 1f);
+        LinearLayout.LayoutParams bp = Ui.fill();
+        bp.topMargin = Ui.dp(act, 8);
+        card.addView(body, bp);
+        TextView next = Ui.quietButton(act, "换一条");
+        next.setOnClickListener(v -> { body.setText(tips[Math.abs((day + (int) (System.currentTimeMillis() / 1000)) % tips.length)]); });
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
+        np.topMargin = Ui.dp(act, 8);
+        card.addView(next, np);
         return card;
     }
 
-    private View tip(String title, String body) {
-        LinearLayout box = Ui.vbox(act);
-        box.setPadding(0, Ui.dp(act, 6), 0, Ui.dp(act, 6));
-        box.addView(Ui.rowTitle(act, title, dark()));
-        box.addView(Ui.rowSub(act, body, dark()));
-        return box;
+    private void showTips() {
+        if (act instanceof MainActivity) ((MainActivity) act).showFloatingTips();
     }
 
     private IconView icon(int kind, int color, int sizeDp) {
@@ -220,7 +282,7 @@ public class HomePage extends Page {
         if (media.isEmpty()) {
             new AlertDialog.Builder(act)
                     .setTitle("还没有系统镜像")
-                    .setMessage("要先去下载一个推荐系统吗？\n\n推荐 Alpine Linux（约 64 MB）：体积小、下载快，最适合第一次体验。")
+                    .setMessage("要先去下载一个推荐系统吗？\n\n推荐 Alpine Linux（约 4 MB）：体积最小、下载最快，最适合第一次体验。")
                     .setNegativeButton("我手机里有文件", (d, w) -> selectTab(2))
                     .setPositiveButton("去下载 Alpine", (d, w) -> selectTab(1))
                     .show();
@@ -258,7 +320,7 @@ public class HomePage extends Page {
     }
 
     static String baseName(String fileName) {
-        String n = fileName.replaceAll("\\.(tar\\.gz|tgz|tar|iso|img|qcow2|raw)$", "");
+        String n = fileName.replaceAll("\\.(tar\\.gz|tgz|tar\\.xz|tar|iso|img|qcow2|raw)$", "");
         n = n.replaceAll("[^A-Za-z0-9._\\u4e00-\\u9fff -]", "_").trim();
         return n.isEmpty() ? "我的虚拟机" : n;
     }
@@ -268,6 +330,10 @@ public class HomePage extends Page {
         if (n.contains("alpine")) return "Alpine Linux";
         if (n.contains("debian")) return "Debian";
         if (n.contains("ubuntu")) return "Ubuntu";
+        if (n.contains("arch")) return "Arch Linux";
+        if (n.contains("void")) return "Void Linux";
+        if (n.contains("fedora")) return "Fedora";
+        if (n.contains("tinycore")) return "Tiny Core";
         if (n.contains("android") || n.contains("bliss")) return "Android x86";
         if (n.contains("windows") || n.contains("win10") || n.contains("win11")) return "Windows";
         return n.endsWith(".iso") ? "ISO 光盘系统" : "自定义系统";

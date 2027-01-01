@@ -68,14 +68,14 @@ public class OverlayService extends Service {
         root.setGravity(Gravity.CENTER);
         root.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
         root.setBackground(Ui.roundStroke(Ui.CARD_DARK, 16, Ui.STROKE_DARK, this));
-        IconView icon = new IconView(this, IconView.CHIP, Ui.ACCENT);
+        IconView icon = new IconView(this, IconView.CHIP, Ui.accent(this));
         icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
         root.addView(icon);
         TextView label = Ui.text(this, "VM", 11, Ui.TEXT_DARK);
         label.setGravity(Gravity.CENTER);
         root.addView(label);
         LinearLayout controls = Ui.hbox(this);
-        TextView home = Ui.text(this, "主页", 10, Ui.ACCENT);
+        TextView home = Ui.text(this, "主页", 10, Ui.accent(this));
         home.setPadding(Ui.dp(this, 6), Ui.dp(this, 3), Ui.dp(this, 6), Ui.dp(this, 3));
         home.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
         TextView stop = Ui.text(this, "停止", 10, Ui.DANGER);

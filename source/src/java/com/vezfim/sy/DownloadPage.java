@@ -1,8 +1,12 @@
 package com.vezfim.sy;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -10,13 +14,14 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 下载系统页：多线路自选、测速、收藏、链接下载、下载完成自动校验。 */
 public class DownloadPage extends Page implements DownloadManager.UiListener {
     private final MirrorStore store;
     private final List<Mirror> shown = new ArrayList<>();
@@ -24,6 +29,7 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     private String query = "";
     private LinearLayout listBox;
     private final List<Object[]> progressRows = new ArrayList<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
 
     public DownloadPage(Activity act) {
         super(act);
@@ -33,7 +39,10 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
             try {
                 if (act.isFinishing() || act.isDestroyed()) return;
             } catch (Exception ignored) {}
-            act.runOnUiThread(() -> promptCreate(file));
+            act.runOnUiThread(() -> {
+                promptCreate(file);
+                verifyInBackground(file);
+            });
         });
     }
 
@@ -41,11 +50,11 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     public View build() {
         LinearLayout root = Ui.vbox(act);
         root.addView(Ui.pageTitle(act, "下载系统", dark()));
-        root.addView(Ui.pageSub(act, "选一个系统镜像下载，下完会直接问你要不要创建虚拟机。不知道选哪个？点下面的推荐按钮就行。", dark()));
+        root.addView(Ui.pageSub(act, "选一个系统镜像下载，下完会直接问你要不要创建虚拟机。每条资源都有多条线路，可以自己挑，也可以一键测速。", dark()));
         root.addView(recommendCard());
         root.addView(dashboard());
         LinearLayout importRow = Ui.hbox(act);
-        TextView importBtn = Ui.quietButton(act, "导入手机里的镜像 / RootFS");
+        TextView importBtn = Ui.quietButton(act, "导入本地镜像 / RootFS");
         importBtn.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -53,6 +62,16 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
             try { act.startActivityForResult(i, 1401); } catch (Exception ignored) {}
         });
         importRow.addView(importBtn, Ui.weight());
+        TextView urlBtn = Ui.quietButton(act, "从链接下载");
+        urlBtn.setOnClickListener(v -> showUrlDialog());
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-2, -2);
+        up.leftMargin = Ui.dp(act, 8);
+        importRow.addView(urlBtn, up);
+        TextView historyBtn = Ui.quietButton(act, "历史");
+        historyBtn.setOnClickListener(v -> openSub(new HistoryPage(act)));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, -2);
+        hp.leftMargin = Ui.dp(act, 8);
+        importRow.addView(historyBtn, hp);
         LinearLayout.LayoutParams ir = Ui.fill();
         ir.topMargin = Ui.dp(act, 8);
         importRow.setLayoutParams(ir);
@@ -73,24 +92,24 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         LinearLayout box = Ui.vbox(act);
         box.setLayoutParams(Ui.weight());
         box.addView(Ui.rowTitle(act, "第一次用？先试 Alpine Linux", dark()));
-        box.addView(Ui.rowSub(act, "只有 64 MB，几十秒下完；占用小、启动快，最适合练手。", dark()));
+        box.addView(Ui.rowSub(act, "只有 4 MB，几秒下完；占用小、启动快，最适合练手。", dark()));
         head.addView(box);
-        head.addView(Ui.pill(act, "推荐", Ui.OK, dark() ? 0xFF123027 : 0xFFE7F6F0));
+        head.addView(Ui.pill(act, "推荐", Ui.OK, Ui.tintSoft(Ui.OK, dark())));
         card.addView(head);
-        TextView go = Ui.button(act, DownloadManager.isRunning() ? "正在下载中…" : "一键下载 Alpine Linux（约 64 MB）", true);
+        TextView go = Ui.button(act, DownloadManager.isRunning() ? "正在下载中…" : "一键下载 Alpine Linux（约 4 MB）", true);
         go.setAlpha(DownloadManager.isRunning() ? 0.45f : 1f);
         go.setOnClickListener(v -> {
             if (DownloadManager.isRunning()) { toast("已有下载任务在进行，请稍候"); return; }
             Mirror target = null;
             for (Mirror m : MirrorCatalog.all()) {
-                if (m.direct && "Alpine Linux".equals(m.title)) { target = m; break; }
+                if (m.direct && "Alpine Linux".equals(m.title) && "proot".equals(m.engine)) { target = m; break; }
             }
             if (target == null) { toast("未找到推荐资源"); return; }
             File file = store.fileFor(MirrorCatalog.fileNameOf(target));
             if (file.exists() && file.length() > 0) {
                 promptCreate(file);
             } else {
-                DownloadManager.start(act, target, file);
+                DownloadManager.start(act, target, file, lineIndexOf(target));
             }
         });
         LinearLayout.LayoutParams gp = Ui.fill();
@@ -102,7 +121,7 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     private void promptCreate(final File file) {
         boolean archive = RootFs.isArchive(file.getName());
         String type = archive ? "RootFS 压缩包 → 将用 proot 引擎启动" : "磁盘 / 光盘镜像 → 将用 QEMU 引擎启动";
-        new android.app.AlertDialog.Builder(act)
+        new AlertDialog.Builder(act)
                 .setTitle("镜像下载完成！")
                 .setMessage(file.getName() + "（" + Ui.humanSize(file.length()) + "）\n" + type
                         + "\n\n要现在创建虚拟机并开机吗？")
@@ -110,6 +129,77 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
                     if (act instanceof MainActivity) ((MainActivity) act).select(2);
                 })
                 .setPositiveButton("创建并开机", (d, w) -> createAndBoot(file))
+                .show();
+    }
+
+    /** 独家功能：下载完成后自动 SHA-256 校验，与官方值比对。 */
+    private void verifyInBackground(File file) {
+        final Mirror known = MirrorCatalog.byFileName(file.getName());
+        if (known == null || known.sha256 == null) return;
+        new Thread(() -> {
+            String hash = sha256(file);
+            if (hash == null) return;
+            if (known.sha256.equalsIgnoreCase(hash)) {
+                ui.post(() -> android.widget.Toast.makeText(act, "已自动校验：SHA-256 与官方一致 ✓", android.widget.Toast.LENGTH_SHORT).show());
+            } else {
+                ui.post(() -> new AlertDialog.Builder(act)
+                        .setTitle("⚠️ 镜像校验失败")
+                        .setMessage(file.getName() + " 的 SHA-256 与官方值不一致，文件可能已损坏。\n\n建议删除后重新下载（会自动续传重新完整下载）。")
+                        .setNegativeButton("仍要使用", null)
+                        .setPositiveButton("重新下载", (d, w) -> file.delete())
+                        .show());
+            }
+        }, "vezfim-verify").start();
+    }
+
+    private String sha256(File file) {
+        try (FileInputStream in = new FileInputStream(file)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[512 * 1024];
+            int n;
+            while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 独家功能：粘贴任意链接直接下载镜像。 */
+    private void showUrlDialog() {
+        LinearLayout box = Ui.vbox(act);
+        int pad = Ui.dp(act, 20);
+        box.setPadding(pad, pad, pad, Ui.dp(act, 6));
+        TextView hint = Ui.text(act, "粘贴镜像直链（以 .iso / .img / .qcow2 / .tar.gz 等结尾）：", 12, Ui.subColor(act));
+        box.addView(hint);
+        EditText url = new EditText(act);
+        url.setTextSize(13 * Theme.fontScale(act));
+        url.setTextColor(Ui.textColor(act));
+        url.setHint("https://example.com/system.iso");
+        url.setSingleLine(true);
+        url.setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10));
+        url.setBackground(Ui.roundStroke(Ui.cardColor(act), 12, Ui.stroke(act), act));
+        LinearLayout.LayoutParams up = Ui.fill();
+        up.topMargin = Ui.dp(act, 10);
+        url.setLayoutParams(up);
+        box.addView(url);
+        new AlertDialog.Builder(act)
+                .setTitle("从链接下载")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("下载", (d, w) -> {
+                    String u = url.getText().toString().trim();
+                    if (!u.startsWith("http://") && !u.startsWith("https://")) {
+                        toast("请输入 http(s) 开头的链接");
+                        return;
+                    }
+                    String name = u.substring(u.lastIndexOf('/') + 1);
+                    int q = name.indexOf('?');
+                    if (q > 0) name = name.substring(0, q);
+                    if (name.isEmpty()) name = "download.img";
+                    DownloadManager.startUrl(act, u, MirrorStore.sanitize(name));
+                })
                 .show();
     }
 
@@ -156,7 +246,7 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         LinearLayout item = Ui.vbox(act);
         item.setGravity(Gravity.CENTER);
         item.setLayoutParams(Ui.weight());
-        TextView v = Ui.text(act, value, 18, Ui.ACCENT);
+        TextView v = Ui.text(act, value, 18, Ui.accent(act));
         v.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         v.setGravity(Gravity.CENTER);
         item.addView(v);
@@ -195,11 +285,13 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = Ui.hbox(act);
         for (String category : MirrorCatalog.categories()) {
-            TextView chip = Ui.text(act, category, 12, filter.equals(category) ? Ui.ACCENT : Ui.subColor(act));
+            TextView chip = Ui.text(act, category, 12, filter.equals(category) ? Color.WHITE : Ui.subColor(act));
             chip.setTypeface(android.graphics.Typeface.DEFAULT, filter.equals(category) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(Ui.dp(act, 13), Ui.dp(act, 8), Ui.dp(act, 13), Ui.dp(act, 8));
-            chip.setBackground(filter.equals(category) ? Ui.round(Ui.soft(act), 11, act) : Ui.roundStroke(Ui.cardColor(act), 11, Ui.stroke(act), act));
+            chip.setBackground(filter.equals(category)
+                    ? Ui.press(Ui.round(Ui.accent(act), 11, act))
+                    : Ui.press(Ui.roundStroke(Ui.cardColor(act), 11, Ui.stroke(act), act)));
             chip.setOnClickListener(v -> { filter = category; renderList(); buildToolbarRefresh(row); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
             p.rightMargin = Ui.dp(act, 7);
@@ -227,17 +319,18 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     }
 
     private void buildToolbarRefresh(LinearLayout row) {
-        // Rebuild only the toolbar content without losing the search query.
         row.removeAllViews();
         HorizontalScrollView scroll = new HorizontalScrollView(act);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = Ui.hbox(act);
         for (String category : MirrorCatalog.categories()) {
-            TextView chip = Ui.text(act, category, 12, filter.equals(category) ? Ui.ACCENT : Ui.subColor(act));
+            TextView chip = Ui.text(act, category, 12, filter.equals(category) ? Color.WHITE : Ui.subColor(act));
             chip.setTypeface(android.graphics.Typeface.DEFAULT, filter.equals(category) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(Ui.dp(act, 13), Ui.dp(act, 8), Ui.dp(act, 13), Ui.dp(act, 8));
-            chip.setBackground(filter.equals(category) ? Ui.round(Ui.soft(act), 11, act) : Ui.roundStroke(Ui.cardColor(act), 11, Ui.stroke(act), act));
+            chip.setBackground(filter.equals(category)
+                    ? Ui.press(Ui.round(Ui.accent(act), 11, act))
+                    : Ui.press(Ui.roundStroke(Ui.cardColor(act), 11, Ui.stroke(act), act)));
             chip.setOnClickListener(v -> { filter = category; buildToolbarRefresh(row); renderList(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
             p.rightMargin = Ui.dp(act, 7);
@@ -272,6 +365,15 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
             if (categoryOk && hay.contains(query.toLowerCase(java.util.Locale.US))) shown.add(m);
         }
         MirrorCatalog.sort(shown, Prefs.downloadSort(act));
+        // 收藏置顶（独家功能）
+        List<Mirror> favs = new ArrayList<>();
+        List<Mirror> rest = new ArrayList<>();
+        for (Mirror m : shown) {
+            if (VezfimPrefs.isFavorite(act, m.id())) favs.add(m); else rest.add(m);
+        }
+        shown.clear();
+        shown.addAll(favs);
+        shown.addAll(rest);
         listBox.removeAllViews();
         progressRows.clear();
         if (shown.isEmpty()) {
@@ -285,19 +387,36 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         syncProgress();
     }
 
+    /** 用户为该资源选定线路的下标；-1 = 自动。 */
+    private int lineIndexOf(Mirror m) {
+        String line = Prefs.lineFor(act, m.id());
+        if (line == null || line.isEmpty()) return -1;
+        for (int i = 0; i < m.lineNames.size(); i++) if (m.lineNames.get(i).equals(line)) return i;
+        return -1;
+    }
+
     private View mirrorCard(Mirror m) {
         LinearLayout card = Ui.card(act, dark());
         LinearLayout head = Ui.hbox(act);
         LinearLayout titleBox = Ui.vbox(act);
         titleBox.setLayoutParams(Ui.weight());
         titleBox.addView(Ui.rowTitle(act, m.title, dark()));
-        TextView version = Ui.text(act, m.version + "  ·  " + m.category, 11, Ui.subColor(act));
+        TextView version = Ui.text(act, m.version + "  ·  " + m.arch, 11, Ui.subColor(act));
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-2, -2);
         vp.topMargin = Ui.dp(act, 3);
         titleBox.addView(version, vp);
         head.addView(titleBox);
-        head.addView(Ui.pill(act, m.direct ? m.urls.size() + " 条线路" : "官方页", m.direct ? Ui.OK : Ui.WARN,
-                m.direct ? (dark() ? 0xFF123027 : 0xFFE7F6F0) : (dark() ? 0xFF332B18 : 0xFFFFF4DB)));
+        TextView star = Ui.text(act, VezfimPrefs.isFavorite(act, m.id()) ? "★" : "☆", 18,
+                VezfimPrefs.isFavorite(act, m.id()) ? Ui.accent(act) : Ui.subColor(act));
+        star.setPadding(Ui.dp(act, 8), Ui.dp(act, 4), Ui.dp(act, 4), Ui.dp(act, 4));
+        star.setOnClickListener(v -> {
+            VezfimPrefs.toggleFavorite(act, m.id());
+            toast(VezfimPrefs.isFavorite(act, m.id()) ? "已收藏，会排在最上面" : "已取消收藏");
+            renderList();
+        });
+        head.addView(star);
+        head.addView(Ui.pill(act, m.direct ? m.engineText() : "官网页", m.direct ? Ui.OK : Ui.WARN,
+                m.direct ? Ui.tintSoft(Ui.OK, dark()) : Ui.tintSoft(Ui.WARN, dark())));
         card.addView(head);
         TextView note = Ui.rowSub(act, m.note, dark());
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
@@ -309,10 +428,14 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         LinearLayout info = Ui.hbox(act);
         TextView size = Ui.text(act, "体积  " + m.sizeText(), 11, Ui.subColor(act));
         info.addView(size);
-        if (exists) info.addView(Ui.pill(act, "已下载 " + Ui.humanSize(file.length()), Ui.OK,
-                dark() ? 0xFF123027 : 0xFFE7F6F0));
-        else if (DownloadManager.hasPart(act, m)) info.addView(Ui.pill(act, "有断点", Ui.WARN,
-                dark() ? 0xFF332B18 : 0xFFFFF4DB));
+        if (m.direct && m.sha256 != null) {
+            TextView sha = Ui.pill(act, "SHA-256 已内置", Ui.accent(act), Ui.tintSoft(Ui.accent(act), dark()));
+            LinearLayout.LayoutParams shp = new LinearLayout.LayoutParams(-2, -2);
+            shp.leftMargin = Ui.dp(act, 8);
+            info.addView(sha, shp);
+        }
+        if (exists) info.addView(Ui.pill(act, "已下载 " + Ui.humanSize(file.length()), Ui.OK, Ui.tintSoft(Ui.OK, dark())));
+        else if (DownloadManager.hasPart(act, m)) info.addView(Ui.pill(act, "有断点", Ui.WARN, Ui.tintSoft(Ui.WARN, dark())));
         LinearLayout.LayoutParams ip = Ui.fill();
         ip.topMargin = Ui.dp(act, 11);
         info.setLayoutParams(ip);
@@ -331,8 +454,8 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
             hp.leftMargin = Ui.dp(act, 12);
             actions.addView(hint, hp);
         } else if (exists) {
-            TextView open = Ui.button(act, "查看镜像", true);
-            open.setOnClickListener(v -> ((MainActivity) act).openLocalImages());
+            TextView open = Ui.button(act, "创建虚拟机", true);
+            open.setOnClickListener(v -> promptCreate(file));
             actions.addView(open);
             TextView again = Ui.quietButton(act, "重新下载");
             again.setOnClickListener(v -> confirmDownload(m, file));
@@ -343,17 +466,33 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
             TextView download = Ui.button(act, DownloadManager.hasPart(act, m) ? "继续下载" : "下载", true);
             download.setAlpha(DownloadManager.isRunning() ? 0.45f : 1f);
             download.setEnabled(!DownloadManager.isRunning());
-            download.setOnClickListener(v -> DownloadManager.start(act, m, file));
+            download.setOnClickListener(v -> DownloadManager.start(act, m, file, lineIndexOf(m)));
             actions.addView(download);
-            TextView hint = Ui.text(act, "自动选择最快线路", 11, Ui.subColor(act));
+            TextView hint = Ui.text(act, lineHint(m), 11, Ui.subColor(act));
             LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
             hp.leftMargin = Ui.dp(act, 12);
             actions.addView(hint, hp);
         }
         card.addView(actions);
 
+        if (m.direct && m.urls.size() > 1) {
+            LinearLayout lineRow = Ui.hbox(act);
+            TextView lineBtn = Ui.quietButton(act, "线路 · " + (lineIndexOf(m) < 0 ? "自动" : m.lineNames.get(lineIndexOf(m))));
+            lineBtn.setOnClickListener(v -> showLineDialog(m));
+            lineRow.addView(lineBtn);
+            TextView speedBtn = Ui.quietButton(act, "测速");
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
+            sp.leftMargin = Ui.dp(act, 8);
+            speedBtn.setOnClickListener(v -> showSpeedTest(m));
+            lineRow.addView(speedBtn, sp);
+            LinearLayout.LayoutParams lr = Ui.fill();
+            lr.topMargin = Ui.dp(act, 9);
+            lineRow.setLayoutParams(lr);
+            card.addView(lineRow);
+        }
+
         if (DownloadManager.isRunning(m)) {
-            ProgressLine bar = new ProgressLine(act, Ui.divider(act), Ui.ACCENT);
+            ProgressLine bar = new ProgressLine(act, Ui.divider(act), Ui.accent(act));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, Ui.dp(act, 5));
             bp.topMargin = Ui.dp(act, 14);
             card.addView(bar, bp);
@@ -372,12 +511,132 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         return card;
     }
 
+    private String lineHint(Mirror m) {
+        int idx = lineIndexOf(m);
+        if (idx < 0) return m.lineNames.size() > 1 ? "自动选最快线路" : m.lineNames.get(0);
+        return "已选线路：" + m.lineNames.get(idx);
+    }
+
+    /** 独家功能：线路自选对话框。 */
+    private void showLineDialog(Mirror m) {
+        int current = lineIndexOf(m);
+        List<String> options = new ArrayList<>();
+        options.add("自动选最快");
+        options.addAll(m.lineNames);
+        String[] items = options.toArray(new String[0]);
+        new AlertDialog.Builder(act)
+                .setTitle("选择下载线路 · " + m.title)
+                .setSingleChoiceItems(items, current + 1, (d, which) -> {
+                    if (which == 0) {
+                        Prefs.setLine(act, m.id(), "");
+                        toast("已切换为自动选最快");
+                    } else {
+                        Prefs.setLine(act, m.id(), m.lineNames.get(which - 1));
+                        toast("已选线路：" + m.lineNames.get(which - 1));
+                    }
+                    d.dismiss();
+                    renderList();
+                })
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    /** 独家功能：一键测速对话框（逐线路实测吞吐，可直接应用最快）。 */
+    private void showSpeedTest(Mirror m) {
+        LinearLayout box = Ui.vbox(act);
+        int pad = Ui.dp(act, 20);
+        box.setPadding(pad, Ui.dp(act, 12), pad, Ui.dp(act, 4));
+        TextView title = Ui.text(act, "对每条线路下载 256 KB 实测速度，需要几秒钟。", 12, Ui.subColor(act));
+        box.addView(title);
+        List<TextView> labels = new ArrayList<>();
+        for (int i = 0; i < m.urls.size(); i++) {
+            LinearLayout row = Ui.hbox(act);
+            TextView name = Ui.text(act, m.lineNames.get(i), 13, Ui.textColor(act));
+            row.addView(name, Ui.weight());
+            TextView val = Ui.text(act, "等待中…", 12, Ui.subColor(act));
+            row.addView(val);
+            LinearLayout.LayoutParams rp = Ui.fill();
+            rp.topMargin = Ui.dp(act, 8);
+            box.addView(row, rp);
+            labels.add(val);
+        }
+        TextView fastest = Ui.text(act, "", 12, Ui.OK);
+        fastest.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams fp = Ui.fill();
+        fp.topMargin = Ui.dp(act, 10);
+        box.addView(fastest, fp);
+
+        AlertDialog dialog = new AlertDialog.Builder(act)
+                .setTitle("线路测速 · " + m.title)
+                .setView(box)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("应用最快线路", (d, w) -> {
+                    int best = bestIndex(labels, m.urls.size());
+                    if (best >= 0) {
+                        Prefs.setLine(act, m.id(), m.lineNames.get(best));
+                        toast("已应用最快线路：" + m.lineNames.get(best));
+                        renderList();
+                    } else {
+                        toast("测速都失败了，将使用自动模式");
+                        Prefs.setLine(act, m.id(), "");
+                        renderList();
+                    }
+                })
+                .create();
+        dialog.show();
+        new Thread(() -> {
+            long bestRate = -1;
+            int bestIdx = -1;
+            for (int i = 0; i < m.urls.size(); i++) {
+                final int idx = i;
+                ui.post(() -> labels.get(idx).setText("测速中…"));
+                final long rate = Downloader.measure(m.urls.get(i));
+                ui.post(() -> labels.get(idx).setText(rate < 0 ? "连接失败" : Ui.humanSpeed(rate)));
+                if (rate > bestRate) { bestRate = rate; bestIdx = idx; }
+            }
+            final int bIdx = bestIdx;
+            final long bRate = bestRate;
+            ui.post(() -> {
+                if (bIdx >= 0) fastest.setText("最快：" + m.lineNames.get(bIdx) + "（" + Ui.humanSpeed(bRate) + "）");
+                else fastest.setText("所有线路都连接失败，请检查网络");
+            });
+        }, "vezfim-linetest").start();
+    }
+
+    private int bestIndex(List<TextView> labels, int count) {
+        int best = -1;
+        long bestRate = -1;
+        for (int i = 0; i < count; i++) {
+            String s = labels.get(i).getText().toString();
+            if (s.contains("失败")) continue;
+            long rate = parseSpeed(s);
+            if (rate > bestRate) { bestRate = rate; best = i; }
+        }
+        return best;
+    }
+
+    private long parseSpeed(String text) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("([0-9.]+) ([KMG]?B)").matcher(text);
+            if (!m.find()) return -1;
+            double v = Double.parseDouble(m.group(1));
+            String u = m.group(2);
+            if (u.startsWith("MB")) return (long) (v * 1024 * 1024);
+            if (u.startsWith("GB")) return (long) (v * 1024 * 1024 * 1024);
+            if (u.startsWith("KB")) return (long) (v * 1024);
+            return (long) v;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     private void confirmDownload(Mirror m, File file) {
-        new android.app.AlertDialog.Builder(act)
+        new AlertDialog.Builder(act)
                 .setTitle("重新下载")
                 .setMessage("将覆盖已下载的 " + file.getName() + "，是否继续？")
                 .setNegativeButton("取消", null)
-                .setPositiveButton("下载", (d, w) -> DownloadManager.start(act, m, file))
+                .setPositiveButton("下载", (d, w) -> DownloadManager.start(act, m, file, lineIndexOf(m)))
                 .show();
     }
 
@@ -400,6 +659,7 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     @Override public void onShow() { DownloadManager.observe(this); }
     @Override public void onHide() { DownloadManager.unobserve(this); }
     @Override public void onStateChanged() { syncProgress(); }
+
     public void onResult(int requestCode, int resultCode, Intent data) {
         if (requestCode != 1401 || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
@@ -422,7 +682,7 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
                 File f = store.importFrom(in, fileName);
                 act.runOnUiThread(() -> {
                     redraw();
-                    new android.app.AlertDialog.Builder(act)
+                    new AlertDialog.Builder(act)
                             .setTitle("导入成功")
                             .setMessage(f.getName() + "（" + Ui.humanSize(f.length()) + "）已保存。\n\n要现在创建虚拟机吗？")
                             .setNegativeButton("以后再说", null)

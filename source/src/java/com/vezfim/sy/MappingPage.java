@@ -77,7 +77,7 @@ public class MappingPage extends Page {
             LinearLayout badge = Ui.hbox(act);
             badge.setGravity(Gravity.CENTER);
             badge.setBackground(Ui.round(Ui.soft(act), 9, act));
-            badge.addView(icon(ICONS[i], Ui.ACCENT, 18));
+            badge.addView(icon(ICONS[i], Ui.accent(act), 18));
             row.addView(badge);
             LinearLayout box = Ui.vbox(act);
             box.setLayoutParams(Ui.weight());
@@ -86,7 +86,7 @@ public class MappingPage extends Page {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
             bp.leftMargin = Ui.dp(act, 10);
             row.addView(box, bp);
-            int color = "宿主真实".equals(mode) ? Ui.ACCENT : ("禁用".equals(mode) ? Ui.DANGER : Ui.OK);
+            int color = "宿主真实".equals(mode) ? Ui.accent(act) : ("禁用".equals(mode) ? Ui.DANGER : Ui.OK);
             row.addView(Ui.pill(act, mode, color, Ui.soft(act)));
             card.addView(row);
             card.setOnClickListener(v -> new android.app.AlertDialog.Builder(act)

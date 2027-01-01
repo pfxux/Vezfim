@@ -44,6 +44,17 @@ public class IconView extends View {
     public static final int VIBRATE = 34;
     public static final int HOME = 35;
     public static final int BULB = 36;
+    // 0.4.0 新增
+    public static final int STAR = 37;
+    public static final int CLOCK = 38;
+    public static final int BROOM = 39;
+    public static final int MEDIC = 40;
+    public static final int LOCK = 41;
+    public static final int CHART = 42;
+    public static final int SPEED = 43;
+    public static final int HISTORY = 44;
+    public static final int FONT = 45;
+    public static final int PALETTE = 46;
 
     private final Paint stroke;
     private final Paint fill;
@@ -280,6 +291,88 @@ public class IconView extends View {
                 c.drawLine(12, 3.5f, 12, 5.5f, stroke);
                 c.drawLine(4.8f, 6.2f, 6.2f, 7.6f, stroke);
                 c.drawLine(19.2f, 6.2f, 17.8f, 7.6f, stroke);
+                break;
+            case STAR:
+                Path star = new Path();
+                star.moveTo(12, 3.5f);
+                star.lineTo(14.4f, 9.2f);
+                star.lineTo(20.5f, 9.8f);
+                star.lineTo(15.9f, 13.9f);
+                star.lineTo(17.3f, 19.9f);
+                star.lineTo(12, 16.6f);
+                star.lineTo(6.7f, 19.9f);
+                star.lineTo(8.1f, 13.9f);
+                star.lineTo(3.5f, 9.8f);
+                star.lineTo(9.6f, 9.2f);
+                star.close();
+                c.drawPath(star, stroke);
+                break;
+            case CLOCK:
+                c.drawCircle(12, 12, 8.5f, stroke);
+                c.drawLine(12, 7, 12, 12.5f, stroke);
+                c.drawLine(12, 12.5f, 16, 15, stroke);
+                break;
+            case BROOM:
+                c.drawLine(14.5f, 3, 10, 12.5f, stroke);
+                Path bristle = new Path();
+                bristle.moveTo(10.6f, 10.8f);
+                bristle.lineTo(13.4f, 12.2f);
+                bristle.lineTo(11.8f, 21);
+                bristle.lineTo(5.6f, 19.2f);
+                bristle.close();
+                c.drawPath(bristle, stroke);
+                c.drawLine(7.2f, 16, 11.8f, 17.2f, stroke);
+                break;
+            case MEDIC:
+                c.drawRoundRect(new RectF(9, 3.5f, 15, 20.5f), 2, 2, stroke);
+                c.drawLine(12, 7.5f, 12, 16.5f, stroke);
+                c.drawLine(7.5f, 12, 16.5f, 12, stroke);
+                break;
+            case LOCK:
+                c.drawRoundRect(new RectF(5, 10.5f, 19, 20), 2.5f, 2.5f, stroke);
+                Path shackle = new Path();
+                shackle.moveTo(8, 10.5f);
+                shackle.lineTo(8, 7.5f);
+                shackle.addArc(new RectF(8, 4, 16, 12), 180, 180);
+                shackle.lineTo(16, 10.5f);
+                c.drawPath(shackle, stroke);
+                c.drawCircle(12, 15.5f, 1.2f, fill);
+                break;
+            case CHART:
+                c.drawLine(3.5f, 3.5f, 3.5f, 20.5f, stroke);
+                c.drawLine(3.5f, 20.5f, 20.5f, 20.5f, stroke);
+                c.drawLine(8, 17, 8, 13, stroke);
+                c.drawLine(12.5f, 17, 12.5f, 9, stroke);
+                c.drawLine(17, 17, 17, 11, stroke);
+                break;
+            case SPEED:
+                c.drawArc(new RectF(3.5f, 5, 20.5f, 22), 170, 160, false, stroke);
+                c.drawLine(12, 14, 16.5f, 8.5f, stroke);
+                c.drawCircle(12, 14, 1.4f, fill);
+                break;
+            case HISTORY:
+                c.drawCircle(12, 12, 8.5f, stroke);
+                c.drawLine(12, 7, 12, 12.5f, stroke);
+                c.drawLine(12, 12.5f, 15.5f, 14.5f, stroke);
+                c.drawLine(3.5f, 5.5f, 5.2f, 7.2f, stroke);
+                c.drawLine(20.5f, 5.5f, 18.8f, 7.2f, stroke);
+                break;
+            case FONT:
+                Path a1 = new Path();
+                a1.moveTo(5, 19);
+                a1.lineTo(10, 5);
+                a1.lineTo(15, 19);
+                c.drawPath(a1, stroke);
+                c.drawLine(6.6f, 14.5f, 13.4f, 14.5f, stroke);
+                c.drawLine(17, 12, 17, 19, stroke);
+                c.drawArc(new RectF(14.6f, 9.6f, 19.4f, 14.4f), 0, 360, false, stroke);
+                break;
+            case PALETTE:
+                c.drawCircle(12, 12, 8.5f, stroke);
+                c.drawArc(new RectF(3.5f, 3.5f, 20.5f, 20.5f), 90, 100, false, stroke);
+                c.drawCircle(9, 9, 1.2f, fill);
+                c.drawCircle(14.5f, 8, 1.2f, fill);
+                c.drawCircle(8.5f, 14, 1.2f, fill);
                 break;
             default:
                 c.drawCircle(12, 12, 7, stroke);

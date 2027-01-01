@@ -19,6 +19,9 @@ public class EngineService extends Service {
     private static final String CHANNEL = "vezfim_engine";
     private PowerManager.WakeLock wakeLock;
     private final Runnable observer = this::updateNotification;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable autoStop = this::onAutoShutdown;
+    private long startedAt;
 
     public static void start(Context c, File rootfs) {
         Intent i = new Intent(c, EngineService.class);
@@ -58,9 +61,29 @@ public class EngineService extends Service {
             if (path != null) {
                 if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire(4 * 60 * 60 * 1000L);
                 EngineRuntime.start(this, new File(path));
+                UsageStats.addBoot(this);
+                startedAt = System.currentTimeMillis();
+                scheduleAutoShutdown();
             }
         }
         return START_STICKY;
+    }
+
+    /** 独家功能：定时关机（设置页配置，0 = 不关机）。 */
+    private void scheduleAutoShutdown() {
+        handler.removeCallbacks(autoStop);
+        int minutes = Prefs.autoShutdownMin(this);
+        if (minutes > 0 && EngineRuntime.state() != EngineRuntime.IDLE) {
+            handler.postDelayed(autoStop, minutes * 60 * 1000L);
+        }
+    }
+
+    private void onAutoShutdown() {
+        if (EngineRuntime.state() == EngineRuntime.IDLE) return;
+        EngineRuntime.stop();
+        android.widget.Toast.makeText(this, "已按设置在 " + Prefs.autoShutdownMin(this) + " 分钟后自动关机", android.widget.Toast.LENGTH_LONG).show();
+        stopForeground(true);
+        stopSelf();
     }
 
     private void updateNotification() {
@@ -94,6 +117,11 @@ public class EngineService extends Service {
     @Override
     public void onDestroy() {
         EngineRuntime.unobserve(observer);
+        handler.removeCallbacks(autoStop);
+        if (startedAt > 0) {
+            int minutes = (int) Math.max(0, (System.currentTimeMillis() - startedAt) / 60000L);
+            UsageStats.addRunMinutes(this, minutes);
+        }
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         super.onDestroy();
     }

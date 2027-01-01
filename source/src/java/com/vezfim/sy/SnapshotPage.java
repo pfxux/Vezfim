@@ -62,7 +62,7 @@ public class SnapshotPage extends Page {
         actions.setLayoutParams(ap);
         root.addView(actions);
         if (!status.isEmpty()) {
-            TextView s = Ui.text(act, status, 11, Ui.ACCENT);
+            TextView s = Ui.text(act, status, 11, Ui.accent(act));
             s.setPadding(0, Ui.dp(act, 8), 0, 0);
             root.addView(s);
         }
@@ -82,7 +82,7 @@ public class SnapshotPage extends Page {
             LinearLayout badge = Ui.hbox(act);
             badge.setGravity(Gravity.CENTER);
             badge.setBackground(Ui.round(Ui.soft(act), 9, act));
-            badge.addView(icon(IconView.SNAPSHOT, Ui.ACCENT, 18));
+            badge.addView(icon(IconView.SNAPSHOT, Ui.accent(act), 18));
             head.addView(badge);
             LinearLayout infoBox = Ui.vbox(act);
             infoBox.setLayoutParams(Ui.weight());

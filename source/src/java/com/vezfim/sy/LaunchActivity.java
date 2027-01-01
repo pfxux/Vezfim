@@ -57,7 +57,7 @@ public class LaunchActivity extends Activity {
         root.addView(spacer);
 
         LinearLayout bottom = Ui.vbox(this);
-        bar = new ProgressLine(this, 0xFF212936, Ui.ACCENT);
+        bar = new ProgressLine(this, 0xFF212936, Ui.accent(this));
         bar.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(this, 4)));
         bottom.addView(bar);
         hint = Ui.text(this, "正在准备启动引擎…", 12, 0xFF98A4B5);

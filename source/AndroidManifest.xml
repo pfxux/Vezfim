@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.vezfim.sy"
-    android:versionCode="30"
-    android:versionName="0.3.0">
+    android:versionCode="40"
+    android:versionName="0.4.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
 
@@ -40,7 +40,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"
         android:supportsRtl="true">
         <activity
@@ -75,5 +75,8 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Virtual machine floating control window" />
         </service>
+        <receiver
+            android:name=".DownloadManager$CancelReceiver"
+            android:exported="false" />
     </application>
 </manifest>

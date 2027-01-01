@@ -27,6 +27,10 @@ public final class VezfimPrefs {
     public static final String KEY_CUSTOM_CELL = "custom_cell";
     public static final String KEY_TUTORIAL_DONE = "tutorial_done";
     public static final String KEY_GUIDE_STEP = "guide_step";
+    // 0.4.0 新增
+    public static final String KEY_PIN = "app_lock_pin";
+    public static final String KEY_FAVS = "fav_mirrors";
+    public static final String KEY_DAILY_TIP_DATE = "daily_tip_date";
 
     private VezfimPrefs() {}
 
@@ -72,6 +76,27 @@ public final class VezfimPrefs {
 
     public static boolean tutorialDone(Context c) { return p(c).getBoolean(KEY_TUTORIAL_DONE, false); }
     public static void setTutorialDone(Context c, boolean v) { p(c).edit().putBoolean(KEY_TUTORIAL_DONE, v).apply(); }
+
+    // ---------- 应用锁（独家功能） ----------
+    public static String pin(Context c) { return p(c).getString(KEY_PIN, ""); }
+    public static void setPin(Context c, String pin) { p(c).edit().putString(KEY_PIN, pin == null ? "" : pin).apply(); }
+    public static boolean lockEnabled(Context c) { return !pin(c).isEmpty(); }
+
+    // ---------- 收藏星标（独家功能） ----------
+    public static boolean isFavorite(Context c, String mirrorId) {
+        return p(c).getString(KEY_FAVS, "").contains(mirrorId + ",");
+    }
+    public static void toggleFavorite(Context c, String mirrorId) {
+        String cur = p(c).getString(KEY_FAVS, "");
+        if (cur.contains(mirrorId + ",")) cur = cur.replace(mirrorId + ",", "");
+        else cur = cur + mirrorId + ",";
+        p(c).edit().putString(KEY_FAVS, cur).apply();
+    }
+    public static java.util.List<String> favorites(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String s : p(c).getString(KEY_FAVS, "").split(",")) if (!s.trim().isEmpty()) out.add(s);
+        return out;
+    }
 
     public static List<String> devices() { return Arrays.asList(DEVICES); }
     public static List<String> modes() { return Arrays.asList(MODES); }

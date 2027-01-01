@@ -20,7 +20,10 @@ public class VncActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         port = getIntent() == null ? 5900 : getIntent().getIntExtra("port", 5900);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // 独家功能：画面常亮（可在设置中关闭）
+        if (Prefs.keepScreenOn(this)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         boolean dark = true;
 
         LinearLayout root = Ui.vbox(this);

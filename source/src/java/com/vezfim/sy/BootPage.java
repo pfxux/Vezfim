@@ -89,7 +89,7 @@ public class BootPage extends Page {
     private LinearLayout metric(String value, String label) {
         LinearLayout l = Ui.vbox(act);
         l.setGravity(Gravity.CENTER);
-        TextView v = Ui.text(act, value, 18, Ui.ACCENT);
+        TextView v = Ui.text(act, value, 18, Ui.accent(act));
         v.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         v.setGravity(Gravity.CENTER);
         l.addView(v);
@@ -159,7 +159,7 @@ public class BootPage extends Page {
     private View imageCard(File file) {
         LinearLayout card = Ui.card(act, dark());
         LinearLayout head = Ui.hbox(act);
-        TextView icon = Ui.text(act, file.getName().toLowerCase(Locale.US).endsWith(".iso") ? "ISO" : "IMG", 12, Ui.ACCENT);
+        TextView icon = Ui.text(act, file.getName().toLowerCase(Locale.US).endsWith(".iso") ? "ISO" : "IMG", 12, Ui.accent(act));
         icon.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         icon.setGravity(Gravity.CENTER);
         icon.setBackground(Ui.round(Ui.soft(act), 12, act));

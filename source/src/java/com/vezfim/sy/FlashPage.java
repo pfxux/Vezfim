@@ -44,7 +44,7 @@ public class FlashPage extends Page {
         LinearLayout chips = Ui.hbox(act);
         for (final String t : FlashStore.TYPES) {
             boolean active = t.equals(type);
-            TextView chip = Ui.text(act, t, 11, active ? Ui.ACCENT : Ui.subColor(act));
+            TextView chip = Ui.text(act, t, 11, active ? Ui.accent(act) : Ui.subColor(act));
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(Ui.dp(act, 10), Ui.dp(act, 8), Ui.dp(act, 10), Ui.dp(act, 8));
             chip.setBackground(active ? Ui.round(Ui.soft(act), 9, act) : Ui.roundStroke(Ui.cardColor(act), 9, Ui.stroke(act), act));
@@ -56,7 +56,7 @@ public class FlashPage extends Page {
 
         LinearLayout pick = Ui.card(act, dark());
         LinearLayout head = Ui.hbox(act);
-        head.addView(icon(IconView.FOLDER, Ui.ACCENT, 22));
+        head.addView(icon(IconView.FOLDER, Ui.accent(act), 22));
         LinearLayout box = Ui.vbox(act);
         box.setLayoutParams(Ui.weight());
         box.addView(Ui.rowTitle(act, selectedName.isEmpty() ? "选择文件" : selectedName, dark()));

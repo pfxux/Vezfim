@@ -41,6 +41,9 @@ public final class Ui {
     public static int stroke(Context c) { return Theme.dark(c) ? STROKE_DARK : STROKE_LIGHT; }
     public static int divider(Context c) { return Theme.dark(c) ? DIVIDER_DARK : DIVIDER_LIGHT; }
     public static int cardColor(Context c) { return Theme.dark(c) ? CARD_DARK : Color.WHITE; }
+    /** 动态主题色（用户可在设置里换色）。 */
+    public static int accent(Context c) { return Theme.accent(c); }
+    public static int accentSoft(Context c) { return Theme.accentSoft(c); }
 
     public static GradientDrawable round(int color, float radiusDp, Context c) {
         GradientDrawable d = new GradientDrawable();
@@ -53,6 +56,23 @@ public final class Ui {
         GradientDrawable d = round(color, radiusDp, c);
         if (stroke != 0) d.setStroke(Math.max(1, dp(c, 1)), stroke);
         return d;
+    }
+
+    /** 渐变圆角背景（用于主按钮 / 头部卡片）。 */
+    public static GradientDrawable gradient(int from, int to, float radiusDp, Context c) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{from, to});
+        d.setCornerRadius(dp(c, radiusDp));
+        return d;
+    }
+
+    /** 给背景加按压反馈。 */
+    public static android.graphics.drawable.Drawable press(android.graphics.drawable.Drawable bg) {
+        try {
+            return new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33808A99), bg, null);
+        } catch (Exception e) {
+            return bg;
+        }
     }
 
     public static LinearLayout vbox(Context c) {
@@ -71,7 +91,7 @@ public final class Ui {
     public static TextView text(Context c, String value, float sp, int color) {
         TextView t = new TextView(c);
         t.setText(value);
-        t.setTextSize(sp);
+        t.setTextSize(sp * Theme.fontScale(c));
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
         return t;
@@ -124,13 +144,15 @@ public final class Ui {
     }
 
     public static TextView button(Context c, String value, boolean primary) {
-        int bg = primary ? ACCENT : soft(c);
-        int fg = primary ? Color.WHITE : ACCENT;
-        TextView t = text(c, value, 13, fg);
+        TextView t = text(c, value, 13, primary ? Color.WHITE : accent(c));
         t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
-        t.setBackground(round(bg, 12, c));
+        if (primary) {
+            t.setBackground(press(gradient(accent(c), accentSoft(c), 13, c)));
+        } else {
+            t.setBackground(press(round(soft(c), 13, c)));
+        }
         t.setClickable(true);
         t.setFocusable(true);
         return t;
@@ -140,7 +162,7 @@ public final class Ui {
         TextView t = text(c, value, 12, subColor(c));
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
-        t.setBackground(roundStroke(cardColor(c), 11, stroke(c), c));
+        t.setBackground(press(roundStroke(cardColor(c), 11, stroke(c), c)));
         t.setClickable(true);
         t.setFocusable(true);
         return t;
@@ -151,7 +173,7 @@ public final class Ui {
         t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
-        t.setBackground(round(Theme.dark(c) ? Color.parseColor("#321D20") : Color.parseColor("#FCECEB"), 11, c));
+        t.setBackground(press(round(Theme.dark(c) ? Color.parseColor("#321D20") : Color.parseColor("#FCECEB"), 11, c)));
         t.setClickable(true);
         t.setFocusable(true);
         return t;
@@ -169,6 +191,27 @@ public final class Ui {
 
     public static LinearLayout.LayoutParams fill() { return new LinearLayout.LayoutParams(-1, -2); }
     public static LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, -2, 1); }
+
+    /** 圆形底 + 居中图标的徽章（界面美化用）。 */
+    public static LinearLayout iconBadge(Context c, int iconKind, int iconColor, int bgColor, int badgeDp, int iconDp) {
+        LinearLayout badge = new LinearLayout(c);
+        badge.setGravity(Gravity.CENTER);
+        badge.setBackground(round(bgColor, badgeDp / 2f, c));
+        IconView iv = new IconView(c, iconKind, iconColor);
+        badge.addView(iv, new LinearLayout.LayoutParams(dp(c, iconDp), dp(c, iconDp)));
+        return badge;
+    }
+
+    /** 给彩色乘出浅底色（保持主题一致）。 */
+    public static int tintSoft(int color, boolean dark) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        if (dark) {
+            r = Math.max(18, r / 6); g = Math.max(18, g / 6); b = Math.max(18, b / 6);
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        r = 255 - (255 - r) / 6; g = 255 - (255 - g) / 6; b = 255 - (255 - b) / 6;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
 
     public static String humanSize(long bytes) {
         if (bytes < 0) return "未知";
