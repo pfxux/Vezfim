@@ -31,6 +31,7 @@ public class MappingPage extends Page {
 
     @Override
     public View build() {
+        if (act instanceof MainActivity) ((MainActivity) act).requestDevicePermissions();
         LinearLayout root = Ui.vbox(act);
         root.addView(Ui.pageTitle(act, "设备映射", dark()));
         root.addView(Ui.pageSub(act, "九项设备能力分别配置，每台虚拟机独立保存。宿主真实、虚拟数据或禁用，按需授权。", dark()));

@@ -62,7 +62,62 @@ public class SettingsPage extends Page {
         root.addView(toggleCard("增强模式", "提升渲染与滚动流畅度", Prefs.enhance(act),
                 () -> { Prefs.set(act, Prefs.KEY_ENHANCE, !Prefs.enhance(act)); redraw(); }));
 
-        root.addView(Ui.sectionHeader(act, "启动引擎与权限", dark()));
+        root.addView(Ui.sectionHeader(act, "新手与设备", dark()));
+        LinearLayout guideCard = Ui.card(act, dark());
+        LinearLayout guideRow = Ui.hbox(act);
+        LinearLayout guideBox = Ui.vbox(act);
+        guideBox.setLayoutParams(Ui.weight());
+        guideBox.addView(Ui.rowTitle(act, "新手教程", dark()));
+        guideBox.addView(Ui.rowSub(act, "6 张图卡，3 分钟学会怎么下载、创建和开机。", dark()));
+        guideRow.addView(guideBox);
+        TextView guideBtn = Ui.quietButton(act, "打开教程");
+        guideBtn.setOnClickListener(v -> openSub(new GuidePage(act)));
+        guideRow.addView(guideBtn);
+        guideCard.addView(guideRow);
+        root.addView(guideCard);
+
+        LinearLayout devCard = Ui.card(act, dark());
+        devCard.addView(Ui.rowTitle(act, DeviceProfile.recommendText(act), dark()));
+        devCard.addView(Ui.rowSub(act, DeviceProfile.summary(act), dark()));
+        LinearLayout devRow = Ui.hbox(act);
+        LinearLayout.LayoutParams drp = Ui.fill();
+        drp.topMargin = Ui.dp(act, 12);
+        devRow.setLayoutParams(drp);
+        TextView apply = Ui.button(act, "应用推荐配置", true);
+        apply.setOnClickListener(v -> {
+            DeviceProfile.applyRecommended(act);
+            toast("已应用推荐配置");
+            redraw();
+        });
+        devRow.addView(apply, Ui.weight());
+        TextView test = Ui.quietButton(act, "检测引擎");
+        LinearLayout.LayoutParams tp2 = new LinearLayout.LayoutParams(0, -2, 1);
+        tp2.leftMargin = Ui.dp(act, 8);
+        test.setOnClickListener(v -> checkEngines());
+        devRow.addView(test, tp2);
+        devCard.addView(devRow);
+        root.addView(devCard);
+
+        root.addView(Ui.sectionHeader(act, "启动引擎", dark()));
+        LinearLayout qemuCard = Ui.card(act, dark());
+        qemuCard.addView(Ui.rowTitle(act, "QEMU 引擎 " + QemuEngine.BUNDLE_VERSION + "（完整电脑模拟）", dark()));
+        boolean qInstalled = QemuEngine.installed(act);
+        qemuCard.addView(Ui.rowSub(act, qInstalled
+                ? "已安装，占用 " + Ui.humanSize(QemuEngine.installedSize(act)) + "。支持 .iso / .img / .qcow2 / .raw，内置 VNC 画面。"
+                : "尚未解压（首次启动 QEMU 虚拟机会自动解压，约 100 MB）。支持 x86_64 与 arm64 两种架构。", dark()));
+        TextView qBtn = Ui.quietButton(act, qInstalled ? "校验 QEMU 引擎" : "立即安装 QEMU 引擎");
+        qBtn.setOnClickListener(v -> installQemu());
+        LinearLayout.LayoutParams qp = Ui.fill();
+        qp.topMargin = Ui.dp(act, 11);
+        qemuCard.addView(qBtn, qp);
+        root.addView(qemuCard);
+
+        LinearLayout prootCard = Ui.card(act, dark());
+        prootCard.addView(Ui.rowTitle(act, "proot 引擎（轻量 RootFS）", dark()));
+        prootCard.addView(Ui.rowSub(act, "直接运行 .tar / .tar.gz / .tgz 解包的 Linux RootFS，占用小、启动快。", dark()));
+        prootCard.addView(Ui.rowSub(act, Engine.describe(act), dark()));
+        root.addView(prootCard);
+
         root.addView(toggleCard("独立内核", "为新实例分配独立内核参数（需宿主内核支持）", VezfimPrefs.independentKernel(act),
                 () -> { VezfimPrefs.setIndependentKernel(act, !VezfimPrefs.independentKernel(act)); redraw(); }));
         root.addView(toggleCard("Shizuku 增强", "使用 Shizuku 提供的系统级接口辅助引擎", VezfimPrefs.shizukuEnabled(act),
@@ -112,10 +167,10 @@ public class SettingsPage extends Page {
 
         root.addView(Ui.sectionHeader(act, "关于", dark()));
         LinearLayout about = Ui.card(act, dark());
-        about.addView(Ui.rowTitle(act, "Vezfim 0.2.0", dark()));
-        about.addView(Ui.rowSub(act, "Vezfim 0.2.1：ROM 市场与镜像下载、多实例管理、启动引擎、快照暂停恢复、刷机与 OTA、ADB 直连与终端、九项设备映射、悬浮窗、日志与备份导出。", dark()));
-        about.addView(Ui.rowSub(act, "启动引擎：仅使用 Vezfim 内置 proot，可启动 .tar / .tar.gz / .tgz 解包的 RootFS，不依赖任何第三方引擎。", dark()));
-        about.addView(Ui.rowSub(act, Engine.describe(act), dark()));
+        about.addView(Ui.rowTitle(act, "Vezfim 0.3.0", dark()));
+        about.addView(Ui.rowSub(act, "新增 QEMU 引擎与内置 VNC 画面，支持 ISO / IMG / QCOW2 / RAW 与 RootFS；首页改版、新手教程、设备体检与一键智能配置，小白也能三步开机。", dark()));
+        about.addView(Ui.rowSub(act, "启动引擎：QEMU 11.1.4（完整电脑模拟）+ 内置 proot（轻量 RootFS），均随应用内置，不依赖第三方引擎。", dark()));
+        about.addView(Ui.rowSub(act, "设备：" + DeviceProfile.summary(act), dark()));
         root.addView(about);
         return root;
     }
@@ -186,6 +241,35 @@ public class SettingsPage extends Page {
         p.topMargin = Ui.dp(act, 8);
         card.addView(seek, p);
         return card;
+    }
+
+    private void installQemu() {
+        toast("正在检查 QEMU 引擎…");
+        new Thread(() -> {
+            try {
+                QemuEngine.ensureInstalled(act, null);
+                final String ver = QemuEngine.selfTest(act);
+                act.runOnUiThread(() -> {
+                    new android.app.AlertDialog.Builder(act).setTitle("QEMU 引擎状态")
+                            .setMessage(ver + "\n\n已占用 " + Ui.humanSize(QemuEngine.installedSize(act)))
+                            .setPositiveButton("知道了", null).show();
+                    redraw();
+                });
+            } catch (Exception e) {
+                act.runOnUiThread(() -> toast("安装失败：" + e.getMessage()));
+            }
+        }, "vezfim-qemu-install").start();
+    }
+
+    private void checkEngines() {
+        toast("正在检测引擎…");
+        new Thread(() -> {
+            String proot = Engine.selfTest(act);
+            String qemu = QemuEngine.installed(act) ? QemuEngine.selfTest(act) : "未安装（首次启动 QEMU 时自动安装）";
+            act.runOnUiThread(() -> new android.app.AlertDialog.Builder(act).setTitle("引擎检测结果")
+                    .setMessage("proot：" + proot + "\n\nQEMU：" + qemu + "\n\n设备：" + DeviceProfile.summary(act))
+                    .setPositiveButton("知道了", null).show());
+        }, "vezfim-engine-check").start();
     }
 
     private String themeLabel() {

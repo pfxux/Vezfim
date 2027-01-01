@@ -42,6 +42,8 @@ public class IconView extends View {
     public static final int SHORTCUT = 32;
     public static final int TERMINAL = 33;
     public static final int VIBRATE = 34;
+    public static final int HOME = 35;
+    public static final int BULB = 36;
 
     private final Paint stroke;
     private final Paint fill;
@@ -260,6 +262,24 @@ public class IconView extends View {
                 c.drawCircle(12, 17.5f, 1, fill);
                 c.drawLine(9, 8, 15, 8, stroke);
                 c.drawLine(9, 11.5f, 15, 11.5f, stroke);
+                break;
+            case HOME:
+                Path house = new Path();
+                house.moveTo(3.5f, 11.5f);
+                house.lineTo(12, 4);
+                house.lineTo(20.5f, 11.5f);
+                c.drawPath(house, stroke);
+                c.drawRoundRect(new RectF(6, 11, 18, 20), 1.5f, 1.5f, stroke);
+                c.drawRoundRect(new RectF(10.5f, 14.5f, 13.5f, 20), 1, 1, stroke);
+                break;
+            case BULB:
+                c.drawCircle(12, 9.5f, 5, stroke);
+                c.drawLine(9.5f, 15, 9.5f, 18.5f, stroke);
+                c.drawLine(14.5f, 15, 14.5f, 18.5f, stroke);
+                c.drawLine(9.5f, 20.5f, 14.5f, 20.5f, stroke);
+                c.drawLine(12, 3.5f, 12, 5.5f, stroke);
+                c.drawLine(4.8f, 6.2f, 6.2f, 7.6f, stroke);
+                c.drawLine(19.2f, 6.2f, 17.8f, 7.6f, stroke);
                 break;
             default:
                 c.drawCircle(12, 12, 7, stroke);

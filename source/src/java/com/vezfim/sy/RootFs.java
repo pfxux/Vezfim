@@ -30,12 +30,30 @@ public final class RootFs {
     }
 
     public static void extract(File archive, File target, Progress progress) throws IOException {
-        if (target.exists()) deleteRecursive(target);
-        if (!target.mkdirs()) throw new IOException("无法创建 RootFS 目录");
         try (InputStream raw = new FileInputStream(archive);
              InputStream in = archive.getName().toLowerCase(Locale.US).endsWith(".tar")
                      ? raw : new GZIPInputStream(raw)) {
-            TarStream tar = new TarStream(in);
+            extractStream(in, target, progress);
+        }
+        markExecutable(new File(target, "bin"));
+        markExecutable(new File(target, "sbin"));
+        markExecutable(new File(target, "usr/bin"));
+        markExecutable(new File(target, "usr/sbin"));
+        if (!isBootable(target)) throw new IOException("RootFS 缺少 bin/sh，无法启动 proot 引擎");
+    }
+
+    public static void extractPlain(File archive, File target, Progress progress) throws IOException {
+        try (InputStream raw = new FileInputStream(archive);
+             InputStream in = archive.getName().toLowerCase(Locale.US).endsWith(".tar")
+                     ? raw : new GZIPInputStream(raw)) {
+            extractStream(in, target, progress);
+        }
+    }
+
+    public static void extractStream(InputStream in, File target, Progress progress) throws IOException {
+        if (target.exists()) deleteRecursive(target);
+        if (!target.mkdirs()) throw new IOException("无法创建解压目录");
+        TarStream tar = new TarStream(in);
             String longName = null;
             while (true) {
                 TarHeader h = tar.next();
@@ -85,14 +103,8 @@ public final class RootFs {
                             }
                         }
                 }
-                tar.skipPadding(h.size);
-            }
+            tar.skipPadding(h.size);
         }
-        markExecutable(new File(target, "bin"));
-        markExecutable(new File(target, "sbin"));
-        markExecutable(new File(target, "usr/bin"));
-        markExecutable(new File(target, "usr/sbin"));
-        if (!isBootable(target)) throw new IOException("RootFS 缺少 bin/sh，无法启动 proot 引擎");
     }
 
     private static String clean(String path) {

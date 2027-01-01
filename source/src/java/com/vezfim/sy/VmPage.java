@@ -1,12 +1,11 @@
 package com.vezfim.sy;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -22,12 +21,11 @@ public class VmPage extends Page {
     private static final int REQ_CREATE = 1101;
     private static final int REQ_IMPORT_BACKUP = 1102;
     private static final int REQ_SHARE_FOLDER = 1103;
+    private static final int REQ_CHANGE_DISK = 1104;
     private final VmStore store;
     private final SnapshotStore snapshots = new SnapshotStore(act);
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private String query = "";
-    private String pendingName = "Android 15";
-    private String pendingAndroid = "Android 15";
+    private String pendingChangeVm = "";
     private boolean busy;
     private String busyMessage = "";
     private LinearLayout listBox;
@@ -38,35 +36,15 @@ public class VmPage extends Page {
     public View build() {
         LinearLayout root = Ui.vbox(act);
         root.addView(Ui.pageTitle(act, "我的虚拟机", dark()));
-        root.addView(Ui.pageSub(act, "创建、启动与管理独立的 Android 运行环境。启动引擎基于内置 proot，支持 RootFS 归档解包与 /data 持久化。", dark()));
+        root.addView(Ui.pageSub(act, "点「一键创建」，Vezfim 会自动识别你的镜像、选好引擎并配好内存。创建完点「开机」即可。", dark()));
         root.addView(overview());
         root.addView(actions());
-        root.addView(features());
         if (busy) {
             LinearLayout b = Ui.card(act, dark());
             b.addView(Ui.rowTitle(act, busyMessage, dark()));
             root.addView(b);
         }
-        LinearLayout search = Ui.hbox(act);
-        EditText input = new EditText(act);
-        input.setHint("搜索虚拟机");
-        input.setText(query);
-        input.setTextSize(13);
-        input.setSingleLine(true);
-        input.setTextColor(Ui.textColor(act));
-        input.setHintTextColor(Ui.subColor(act));
-        input.setPadding(Ui.dp(act, 12), Ui.dp(act, 9), Ui.dp(act, 12), Ui.dp(act, 9));
-        input.setBackground(Ui.roundStroke(Ui.cardColor(act), 12, Ui.stroke(act), act));
-        input.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) { query = s.toString(); renderList(); }
-        });
-        search.addView(input, Ui.weight());
-        LinearLayout.LayoutParams sp = Ui.fill();
-        sp.topMargin = Ui.dp(act, 10);
-        search.setLayoutParams(sp);
-        root.addView(search);
+        root.addView(features());
         listBox = Ui.vbox(act);
         root.addView(listBox);
         renderList();
@@ -106,46 +84,56 @@ public class VmPage extends Page {
     }
 
     private View actions() {
-        LinearLayout row = Ui.hbox(act);
-        TextView create = Ui.button(act, "新建虚拟机", true);
+        LinearLayout box = Ui.vbox(act);
+        TextView create = Ui.button(act, "一键创建虚拟机（推荐）", true);
         create.setEnabled(!busy);
-        create.setOnClickListener(v -> askCreate());
-        row.addView(create, Ui.weight());
-        TextView restore = Ui.quietButton(act, "导入备份");
-        restore.setEnabled(!busy);
-        restore.setOnClickListener(v -> pick(REQ_IMPORT_BACKUP, "application/zip"));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.leftMargin = Ui.dp(act, 8);
-        row.addView(restore, p);
+        create.setOnClickListener(v -> oneClickCreate());
+        box.addView(create, Ui.fill());
+
+        LinearLayout row = Ui.hbox(act);
         LinearLayout.LayoutParams rp = Ui.fill();
         rp.topMargin = Ui.dp(act, 8);
         row.setLayoutParams(rp);
-        return row;
+        TextView manual = Ui.quietButton(act, "从文件新建");
+        manual.setEnabled(!busy);
+        manual.setOnClickListener(v -> askCreate());
+        row.addView(manual, Ui.weight());
+        TextView restore = Ui.quietButton(act, "导入备份");
+        restore.setEnabled(!busy);
+        restore.setOnClickListener(v -> pick(REQ_IMPORT_BACKUP, "application/zip"));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        p.leftMargin = Ui.dp(act, 8);
+        row.addView(restore, p);
+        box.addView(row);
+        LinearLayout.LayoutParams bp = Ui.fill();
+        bp.bottomMargin = Ui.dp(act, 10);
+        box.setLayoutParams(bp);
+        return box;
     }
 
     private View features() {
         LinearLayout card = Ui.card(act, dark());
-        card.addView(Ui.sectionHeader(act, "虚拟机功能", dark()));
+        card.addView(Ui.sectionHeader(act, "更多功能", dark()));
         int[] icons = {IconView.SNAPSHOT, IconView.RECOVERY, IconView.ADB, IconView.MAPPING,
                 IconView.FLOAT, IconView.LOG, IconView.FOLDER, IconView.SETTINGS};
-        String[] labels = {"快照", "刷机与 OTA", "ADB 直连", "设备映射",
+        String[] labels = {"快照存档", "刷机 OTA", "ADB 直连", "设备映射",
                 "悬浮窗", "运行日志", "共享目录", "启动设置"};
         Runnable[] actions = {
                 () -> openSub(new SnapshotPage(act)),
                 () -> openSub(new FlashPage(act)),
                 () -> openSub(new AdbPage(act)),
-                () -> openSub(new MappingPage(act)),
+                () -> ((MainActivity) act).select(3),
                 () -> toggleOverlay(),
                 () -> openSub(new LogPage(act)),
                 () -> pick(REQ_SHARE_FOLDER, "*/*"),
-                () -> ((MainActivity) act).select(3)
+                () -> ((MainActivity) act).select(4)
         };
         for (int i = 0; i < icons.length; i += 4) {
             LinearLayout row = Ui.hbox(act);
             for (int j = i; j < Math.min(i + 4, icons.length); j++) {
                 LinearLayout cell = Ui.vbox(act);
                 cell.setGravity(Gravity.CENTER);
-                cell.setPadding(Ui.dp(act, 4), Ui.dp(act, 8), Ui.dp(act, 4), Ui.dp(act, 8));
+                cell.setPadding(Ui.dp(act, 4), Ui.dp(act, 9), Ui.dp(act, 4), Ui.dp(act, 9));
                 cell.setBackground(Ui.round(Ui.soft(act), 12, act));
                 cell.addView(icon(icons[j], Ui.ACCENT, 20));
                 TextView label = Ui.text(act, labels[j], 10, Ui.textColor(act));
@@ -176,20 +164,30 @@ public class VmPage extends Page {
         if (listBox == null) return;
         listBox.removeAllViews();
         List<VmStore.Vm> vms = store.list();
-        final List<VmStore.Vm> shown = new ArrayList<>();
-        for (VmStore.Vm vm : vms) {
-            if (query.isEmpty() || vm.name.toLowerCase(java.util.Locale.US).contains(query.toLowerCase(java.util.Locale.US))
-                    || vm.android.toLowerCase(java.util.Locale.US).contains(query.toLowerCase(java.util.Locale.US))) shown.add(vm);
-        }
-        if (shown.isEmpty()) {
+        if (vms.isEmpty()) {
             LinearLayout empty = Ui.card(act, dark());
-            empty.addView(Ui.rowTitle(act, query.isEmpty() ? "还没有虚拟机" : "没有匹配的虚拟机", dark()));
-            empty.addView(Ui.rowSub(act, query.isEmpty() ? "点击「新建虚拟机」，选择 .tar / .tar.gz / .tgz RootFS 归档即可创建。" : "请尝试其他关键词。", dark()));
+            empty.addView(Ui.rowTitle(act, "还没有虚拟机，3 步就能建好", dark()));
+            empty.addView(Ui.rowSub(act, "1. 先准备一个镜像（点底部「下载」选 Alpine Linux，64 MB 很快）\n"
+                    + "2. 回到这里点「一键创建虚拟机」\n"
+                    + "3. 创建完成后点「开机」", dark()));
+            LinearLayout row = Ui.hbox(act);
+            LinearLayout.LayoutParams rp = Ui.fill();
+            rp.topMargin = Ui.dp(act, 12);
+            row.setLayoutParams(rp);
+            TextView down = Ui.button(act, "去下载系统", true);
+            down.setOnClickListener(v -> ((MainActivity) act).select(1));
+            row.addView(down, Ui.weight());
+            TextView file = Ui.quietButton(act, "我有本地文件");
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, -2, 1);
+            fp.leftMargin = Ui.dp(act, 8);
+            file.setOnClickListener(v -> pick(REQ_CREATE, "*/*"));
+            row.addView(file, fp);
+            empty.addView(row);
             listBox.addView(empty);
             return;
         }
-        listBox.addView(Ui.sectionHeader(act, "实例列表 · " + shown.size(), dark()));
-        for (VmStore.Vm vm : shown) listBox.addView(vmCard(vm));
+        listBox.addView(Ui.sectionHeader(act, "实例列表 · " + vms.size(), dark()));
+        for (VmStore.Vm vm : vms) listBox.addView(vmCard(vm));
     }
 
     private View vmCard(final VmStore.Vm vm) {
@@ -205,7 +203,7 @@ public class VmPage extends Page {
         TextView name = Ui.rowTitle(act, vm.name, dark());
         name.setSingleLine(true);
         box.addView(name);
-        box.addView(Ui.rowSub(act, vm.android + " · " + vm.resolution + " · " + vm.memory + " · " + vm.cpu, dark()));
+        box.addView(Ui.rowSub(act, vm.engineLabel() + " · " + vm.android + " · " + vm.memory + " · " + vm.cpu, dark()));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
         bp.leftMargin = Ui.dp(act, 10);
         head.addView(box, bp);
@@ -213,19 +211,24 @@ public class VmPage extends Page {
         head.addView(Ui.pill(act, vm.status(), statusColor, Ui.soft(act)));
         card.addView(head);
 
+        TextView desc = Ui.rowSub(act, vm.engineDesc(), dark());
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+        dp.topMargin = Ui.dp(act, 8);
+        card.addView(desc, dp);
+
         LinearLayout actions = Ui.hbox(act);
         LinearLayout.LayoutParams ap = Ui.fill();
         ap.topMargin = Ui.dp(act, 12);
         actions.setLayoutParams(ap);
-        TextView start = Ui.button(act, vm.running() ? "查看引擎" : "启动", true);
+        TextView start = Ui.button(act, vm.running() ? (vm.isQemu() ? "查看画面" : "查看引擎") : "开机", true);
         start.setOnClickListener(v -> launch(vm));
         actions.addView(start, Ui.weight());
         if (vm.running()) {
-            TextView pause = Ui.quietButton(act, "暂停");
-            pause.setOnClickListener(v -> pause(vm));
+            TextView stop = Ui.quietButton(act, "停止");
+            stop.setOnClickListener(v -> confirmStop(vm));
             LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
             pp.leftMargin = Ui.dp(act, 6);
-            actions.addView(pause, pp);
+            actions.addView(stop, pp);
         }
         TextView more = Ui.quietButton(act, "管理");
         more.setOnClickListener(v -> vmMenu(vm));
@@ -237,47 +240,76 @@ public class VmPage extends Page {
     }
 
     private void vmMenu(final VmStore.Vm vm) {
-        String[] options = {"重命名", "克隆", "导出备份", "创建桌面快捷方式", "停止引擎", "配置启动命令", "删除虚拟机"};
-        new android.app.AlertDialog.Builder(act).setTitle(vm.name)
-                .setItems(options, (d, which) -> {
-                    switch (which) {
-                        case 0: rename(vm); break;
-                        case 1: clone(vm); break;
-                        case 2: exportVm(vm); break;
-                        case 3: store.shortcut(vm); toast("已发送快捷方式创建请求"); break;
-                        case 4: stopEngine(); break;
-                        case 5: bootCommand(vm); break;
-                        case 6: confirmDelete(vm); break;
-                    }
+        List<String> options = new ArrayList<>();
+        options.add("重命名");
+        options.add("克隆");
+        options.add("导出备份");
+        options.add("创建桌面快捷方式");
+        options.add("停止引擎");
+        if (vm.isQemu()) options.add("更换镜像文件");
+        else options.add("配置启动命令");
+        options.add("删除虚拟机");
+        final String[] arr = options.toArray(new String[0]);
+        new AlertDialog.Builder(act).setTitle(vm.name)
+                .setItems(arr, (d, which) -> {
+                    String pick = arr[which];
+                    if ("重命名".equals(pick)) rename(vm);
+                    else if ("克隆".equals(pick)) clone(vm);
+                    else if ("导出备份".equals(pick)) exportVm(vm);
+                    else if ("创建桌面快捷方式".equals(pick)) { store.shortcut(vm); toast("已发送快捷方式创建请求"); }
+                    else if ("停止引擎".equals(pick)) { stopEngine(); toast("已停止引擎"); }
+                    else if ("更换镜像文件".equals(pick)) { pendingChangeVm = vm.id; pick(REQ_CHANGE_DISK, "*/*"); }
+                    else if ("配置启动命令".equals(pick)) bootCommand(vm);
+                    else if ("删除虚拟机".equals(pick)) confirmDelete(vm);
                 }).show();
     }
 
     private void launch(final VmStore.Vm vm) {
         if (!vm.bootable()) {
-            toast("该实例尚未解包 RootFS，请重新导入 .tar / .tar.gz / .tgz 归档");
+            new AlertDialog.Builder(act).setTitle("这个虚拟机还不能开机")
+                    .setMessage(vm.isQemu() ? "镜像文件找不到了（可能被删除或移动）。\n\n可以在「管理 → 更换镜像文件」重新指定。"
+                            : "RootFS 没有解包完整。\n\n请删除后重新创建，或导入 .tar / .tar.gz / .tgz 归档。")
+                    .setPositiveButton("知道了", null).show();
             return;
         }
         VezfimPrefs.setActiveVm(act, vm.id);
         try { store.markBoot(vm); } catch (Exception ignored) {}
         if (EngineRuntime.state() == EngineRuntime.RUNNING && EngineRuntime.alive()) {
-            toast("引擎正在运行中：" + EngineRuntime.message());
-            openSub(new LogPage(act));
+            File cur = EngineRuntime.rootfs();
+            File want = vm.launchTarget();
+            boolean same = cur != null && want != null && cur.getAbsolutePath().equals(want.getAbsolutePath());
+            if (!same) {
+                new AlertDialog.Builder(act).setTitle("已有虚拟机在运行")
+                        .setMessage("同时只建议运行一台虚拟机。要先停止当前运行的虚拟机，再启动「" + vm.name + "」吗？")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("停止并启动", (d, w) -> {
+                            EngineRuntime.stop();
+                            EngineService.stop(act);
+                            Intent i = new Intent(act, LaunchActivity.class);
+                            i.putExtra("path", want.getAbsolutePath());
+                            act.startActivity(i);
+                        }).show();
+                return;
+            }
+            if (vm.isQemu() && EngineRuntime.vncPort() > 0) {
+                Intent i = new Intent(act, VncActivity.class);
+                i.putExtra("port", EngineRuntime.vncPort());
+                act.startActivity(i);
+            } else {
+                openSub(new LogPage(act));
+            }
             return;
         }
         Intent i = new Intent(act, LaunchActivity.class);
-        i.putExtra("path", vm.rootfs().getAbsolutePath());
+        i.putExtra("path", vm.launchTarget().getAbsolutePath());
         act.startActivity(i);
     }
 
-    private void pause(final VmStore.Vm vm) {
-        if (VezfimPrefs.snapshotAuto(act)) {
-            new Thread(() -> {
-                try { snapshots.create(vm.rootfs(), "暂停 · " + vm.name); }
-                catch (Exception ignored) {}
-            }, "vezfim-pause").start();
-            toast("已保存运行快照，正在停止引擎");
-        }
-        stopEngine();
+    private void confirmStop(final VmStore.Vm vm) {
+        new AlertDialog.Builder(act).setTitle("停止虚拟机")
+                .setMessage("确定要关闭「" + vm.name + "」吗？未保存的数据可能会丢失。")
+                .setNegativeButton("继续运行", null)
+                .setPositiveButton("停止", (d, w) -> { stopEngine(); toast("已停止"); }).show();
     }
 
     private void stopEngine() {
@@ -292,7 +324,7 @@ public class VmPage extends Page {
         input.setSingleLine(true);
         int pad = Ui.dp(act, 16);
         input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
-        new android.app.AlertDialog.Builder(act).setTitle("重命名虚拟机").setView(input)
+        new AlertDialog.Builder(act).setTitle("给虚拟机起个新名字").setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (d, w) -> {
                     try { store.rename(vm, input.getText().toString()); redraw(); }
@@ -306,7 +338,7 @@ public class VmPage extends Page {
         input.setSingleLine(true);
         int pad = Ui.dp(act, 16);
         input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
-        new android.app.AlertDialog.Builder(act).setTitle("克隆虚拟机").setView(input)
+        new AlertDialog.Builder(act).setTitle("克隆虚拟机").setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("克隆", (d, w) -> runBusy("正在克隆 " + vm.name + "…", () -> {
                     store.clone(vm, input.getText().toString());
@@ -324,8 +356,9 @@ public class VmPage extends Page {
     }
 
     private void confirmDelete(final VmStore.Vm vm) {
-        new android.app.AlertDialog.Builder(act).setTitle("删除虚拟机")
-                .setMessage("将删除「" + vm.name + "」及其 RootFS 与用户数据，此操作不可恢复。")
+        String extra = vm.isQemu() ? "\n\n注意：只删除虚拟机配置，不会删除你下载的镜像文件。" : "";
+        new AlertDialog.Builder(act).setTitle("删除虚拟机")
+                .setMessage("将删除「" + vm.name + "」及其用户数据，不可恢复。" + extra)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (d, w) -> {
                     store.delete(vm);
@@ -341,7 +374,7 @@ public class VmPage extends Page {
         input.setSingleLine(true);
         int pad = Ui.dp(act, 14);
         input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
-        new android.app.AlertDialog.Builder(act).setTitle("启动命令（proot 内执行）").setView(input)
+        new AlertDialog.Builder(act).setTitle("启动命令（proot 内执行）").setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (d, w) -> {
                     VezfimPrefs.setBootCommand(act, input.getText().toString().trim());
@@ -349,27 +382,67 @@ public class VmPage extends Page {
                 }).show();
     }
 
-    private void askCreate() {
-        String[] androids = {"Android 10", "Android 11", "Android 12", "Android 13", "Android 14", "Android 15", "Android 16", "Android 17"};
-        new android.app.AlertDialog.Builder(act).setTitle("选择目标系统版本")
-                .setItems(androids, (d, which) -> {
-                    pendingAndroid = androids[which];
-                    askName();
-                }).show();
+    /** 一键创建：自动挑一个镜像，自动判断引擎并配置。 */
+    private void oneClickCreate() {
+        if (busy) return;
+        final List<File> media = new MirrorStore(act).listMedia();
+        if (media.isEmpty()) {
+            new AlertDialog.Builder(act).setTitle("还没有可用的系统镜像")
+                    .setMessage("先去下载一个系统，或者把你手机里的 .iso / .img / .tar.gz 文件选进来。")
+                    .setNegativeButton("选择手机文件", (d, w) -> pick(REQ_CREATE, "*/*"))
+                    .setPositiveButton("去下载系统", (d, w) -> ((MainActivity) act).select(1))
+                    .show();
+            return;
+        }
+        final File file = media.get(0);
+        final boolean archive = RootFs.isArchive(file.getName());
+        String type = archive ? "RootFS 压缩包 → proot 引擎（轻量、启动快）" : "磁盘 / 光盘镜像 → QEMU 引擎（完整系统）";
+        new AlertDialog.Builder(act).setTitle("一键创建虚拟机")
+                .setMessage("检测到镜像：" + file.getName() + "\n大小：" + Ui.humanSize(file.length())
+                        + "\n类型：" + type + "\n\n将自动分配 " + DeviceProfile.recommendedMemoryMb(act) + " MB 内存、"
+                        + DeviceProfile.recommendedCores() + " 核 CPU。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("立即创建", (d, w) -> createFromMedia(file))
+                .show();
     }
 
-    private void askName() {
-        EditText input = new EditText(act);
-        input.setText(pendingAndroid + " 虚拟机");
-        input.setSingleLine(true);
-        int pad = Ui.dp(act, 16);
-        input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
-        new android.app.AlertDialog.Builder(act).setTitle("虚拟机名称").setView(input)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("下一步", (d, w) -> {
-                    pendingName = input.getText().toString().trim();
-                    if (pendingName.isEmpty()) pendingName = pendingAndroid;
-                    pick(REQ_CREATE, "*/*");
+    private void createFromMedia(final File file) {
+        if (file == null || !file.exists()) { toast("镜像文件不存在"); return; }
+        final String name = HomePage.baseName(file.getName());
+        if (RootFs.isArchive(file.getName())) {
+            runBusy("正在解包并创建「" + name + "」…", () -> {
+                VmStore.Vm vm = store.create(name, "Linux RootFS", file, msg -> ui.post(() -> busyMessage = msg));
+                ui.post(() -> toast("创建成功：" + vm.name + "，点「开机」即可启动"));
+            });
+        } else if (MirrorStore.isImage(file.getName())) {
+            runBusy("正在创建 QEMU 虚拟机「" + name + "」…", () -> {
+                VmStore.Vm vm = store.createQemu(name, HomePage.labelOf(file.getName()), file);
+                ui.post(() -> toast("创建成功：" + vm.name + "，点「开机」即可启动"));
+            });
+        } else {
+            new AlertDialog.Builder(act).setTitle("不支持的文件类型")
+                    .setMessage("只支持：\n• 光盘 / 磁盘镜像：.iso .img .qcow2 .raw\n• RootFS 压缩包：.tar .tar.gz .tgz\n\n你选的是：" + file.getName())
+                    .setPositiveButton("知道了", null).show();
+        }
+    }
+
+    private void askCreate() {
+        if (busy) return;
+        final List<File> media = new MirrorStore(act).listMedia();
+        String[] options = {
+                media.isEmpty() ? "从手机存储选择文件…（当前没有已下载镜像）" : "已下载 / 已导入的镜像（" + media.size() + " 个）",
+                "从手机存储选择文件…"
+        };
+        new AlertDialog.Builder(act).setTitle("从哪里选择系统镜像？")
+                .setItems(options, (d, which) -> {
+                    if (which == 1 || media.isEmpty()) {
+                        pick(REQ_CREATE, "*/*");
+                    } else {
+                        String[] names = new String[media.size()];
+                        for (int i = 0; i < media.size(); i++) names[i] = media.get(i).getName() + "  (" + Ui.humanSize(media.get(i).length()) + ")";
+                        new AlertDialog.Builder(act).setTitle("选择镜像")
+                                .setItems(names, (d2, idx) -> createFromMedia(media.get(idx))).show();
+                    }
                 }).show();
     }
 
@@ -415,22 +488,41 @@ public class VmPage extends Page {
         final Uri uri = data.getData();
         final String name = displayName(uri);
         if (requestCode == REQ_CREATE) {
-            if (!RootFs.isArchive(name)) {
-                toast("请选择 .tar / .tar.gz / .tgz RootFS 归档；ISO/IMG 镜像请先解包为 RootFS");
+            if (!RootFs.isArchive(name) && !MirrorStore.isImage(name)) {
+                new AlertDialog.Builder(act).setTitle("不支持的文件")
+                        .setMessage("支持 .iso / .img / .qcow2 / .raw 磁盘镜像，以及 .tar / .tar.gz / .tgz RootFS 压缩包。\n\n你选择的是：" + name)
+                        .setPositiveButton("知道了", null).show();
                 return;
             }
-            runBusy("正在创建 " + pendingName + "…", () -> {
+            final boolean archive = RootFs.isArchive(name);
+            runBusy("正在导入 " + name + "…", () -> {
                 try (InputStream in = act.getContentResolver().openInputStream(uri)) {
                     if (in == null) throw new Exception("无法读取文件");
-                    File tmp = new File(act.getCacheDir(), "import-" + System.currentTimeMillis() + "-" + name);
-                    try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) {
-                        byte[] buf = new byte[256 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) != -1) f.write(buf, 0, n);
+                    if (archive) {
+                        File tmp = new File(act.getCacheDir(), "import-" + System.currentTimeMillis() + "-" + name);
+                        try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[256 * 1024];
+                            int n;
+                            while ((n = in.read(buf)) != -1) f.write(buf, 0, n);
+                        }
+                        try {
+                            VmStore.Vm vm = store.create(HomePage.baseName(name), "Linux RootFS", tmp, msg -> ui.post(() -> busyMessage = msg));
+                            ui.post(() -> toast("创建成功：" + vm.name + "，点「开机」即可启动"));
+                        } finally { tmp.delete(); }
+                    } else {
+                        MirrorStore ms = new MirrorStore(act);
+                        File target = ms.fileFor(MirrorStore.sanitize(name));
+                        if (!target.exists()) target = ms.importFrom(in, name);
+                        final File img = target;
+                        ui.post(() -> {
+                            busy = false; busyMessage = ""; redraw();
+                            new AlertDialog.Builder(act).setTitle("镜像已导入")
+                                    .setMessage("已保存为 " + img.getName() + "（" + Ui.humanSize(img.length()) + "）\n\n要现在创建虚拟机吗？")
+                                    .setNegativeButton("以后再说", null)
+                                    .setPositiveButton("创建虚拟机", (d, w) -> createFromMedia(img))
+                                    .show();
+                        });
                     }
-                    VmStore.Vm vm = store.create(pendingName, pendingAndroid, tmp, msg -> ui.post(() -> busyMessage = msg));
-                    tmp.delete();
-                    ui.post(() -> toast("已创建虚拟机：" + vm.name));
                 }
             });
         } else if (requestCode == REQ_IMPORT_BACKUP) {
@@ -445,6 +537,22 @@ public class VmPage extends Page {
             VezfimPrefs.setShareDir(act, uri.toString());
             toast("已设置共享目录（proot 内挂载至 /sdcard/Vezfim Share）");
             redraw();
+        } else if (requestCode == REQ_CHANGE_DISK) {
+            if (!MirrorStore.isImage(name)) { toast("请选择 .iso / .img / .qcow2 / .raw 镜像"); return; }
+            final VmStore.Vm vm = store.get(pendingChangeVm);
+            if (vm == null) return;
+            runBusy("正在更换镜像…", () -> {
+                try (InputStream in = act.getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new Exception("无法读取文件");
+                    MirrorStore ms = new MirrorStore(act);
+                    File target = ms.fileFor(MirrorStore.sanitize(name));
+                    if (!target.exists()) target = ms.importFrom(in, name);
+                    final File chosen = target;
+                    store.setConfig(vm, "disk", chosen.getAbsolutePath());
+                    store.setConfig(vm, "image", chosen.getName());
+                    ui.post(() -> toast("已更换镜像：" + chosen.getName()));
+                }
+            });
         }
     }
 

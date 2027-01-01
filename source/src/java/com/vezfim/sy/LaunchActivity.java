@@ -19,7 +19,9 @@ public class LaunchActivity extends Activity {
     private boolean finishing;
     private ProgressLine bar;
     private TextView hint;
+    private LinearLayout container;
     private File target;
+    private boolean opened;
     private final Runnable observer = () -> ui.post(this::render);
     private final Runnable ticker = this::tick;
 
@@ -46,6 +48,7 @@ public class LaunchActivity extends Activity {
         getWindow().setNavigationBarColor(0xFF0A0C10);
 
         LinearLayout root = Ui.vbox(this);
+        container = root;
         root.setBackgroundColor(0xFF0A0C10);
         int pad = Ui.dp(this, 34);
         root.setPadding(pad, 0, pad, Ui.dp(this, 42));
@@ -66,11 +69,7 @@ public class LaunchActivity extends Activity {
         EngineRuntime.observe(observer);
         render();
         ui.post(ticker);
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
-        } else {
-            launch();
-        }
+        launch();
     }
 
     private float goal() {
@@ -100,12 +99,32 @@ public class LaunchActivity extends Activity {
         if (hint == null) return;
         int state = EngineRuntime.state();
         hint.setText(EngineRuntime.message());
-        if ((state == EngineRuntime.RUNNING || state == EngineRuntime.ERROR) && !finishing) {
+        if (state == EngineRuntime.RUNNING && !finishing) {
             finishing = true;
-            smooth = goal();
+            smooth = 1f;
             if (bar != null) bar.setProgress(smooth);
-            ui.postDelayed(this::finish, state == EngineRuntime.RUNNING ? 900 : 2400);
+            ui.postDelayed(this::enterVm, 900);
+        } else if (state == EngineRuntime.ERROR && !finishing) {
+            finishing = true;
+            smooth = 1f;
+            if (bar != null) bar.setProgress(smooth);
+            hint.setText(EngineRuntime.message() + "\n\n点一下屏幕返回，可在「运行日志」查看详情");
+            hint.setTextColor(0xFFFF9A9A);
+            if (container != null) container.setOnClickListener(v -> finish());
         }
+    }
+
+    private void enterVm() {
+        if (opened) { finish(); return; }
+        opened = true;
+        if ("qemu".equals(EngineRuntime.engineType()) && EngineRuntime.vncPort() > 0) {
+            try {
+                android.content.Intent i = new android.content.Intent(this, VncActivity.class);
+                i.putExtra("port", EngineRuntime.vncPort());
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
+        finish();
     }
 
     @Override

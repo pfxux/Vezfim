@@ -2,7 +2,6 @@ package com.vezfim.sy;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -12,8 +11,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-    private static final String[] TABS = {"下载", "虚拟机", "映射", "设置"};
-    private static final int[] ICONS = {IconView.DOWNLOAD, IconView.VM, IconView.MAPPING, IconView.SETTINGS};
+    private static final String[] TABS = {"首页", "下载", "虚拟机", "映射", "设置"};
+    private static final int[] ICONS = {IconView.HOME, IconView.DOWNLOAD, IconView.VM, IconView.MAPPING, IconView.SETTINGS};
     private Page[] pages;
     private Page subPage;
     private int index = 0;
@@ -22,34 +21,34 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (getIntent() != null) index = Math.max(0, Math.min(3, getIntent().getIntExtra("tab", 0)));
+        if (getIntent() != null) index = Math.max(0, Math.min(TABS.length - 1, getIntent().getIntExtra("tab", 0)));
         if (savedInstanceState != null) index = savedInstanceState.getInt("tab", index);
-        pages = new Page[]{new DownloadPage(this), new VmPage(this), new MappingPage(this), new SettingsPage(this)};
+        pages = new Page[]{new HomePage(this), new DownloadPage(this), new VmPage(this), new MappingPage(this), new SettingsPage(this)};
         root = Ui.vbox(this);
         root.setBackgroundColor(Ui.BG_LIGHT);
         setContentView(root);
         render();
-        requestRuntimePermissions();
         String vm = getIntent() == null ? null : getIntent().getStringExtra("vm");
         if (vm != null) VezfimPrefs.setActiveVm(this, vm);
+        if (!VezfimPrefs.tutorialDone(this)) {
+            openSub(new GuidePage(this));
+        }
     }
 
-    private void requestRuntimePermissions() {
+    /** 设备映射等高级功能真正用到时，再向用户申请对应权限。 */
+    public void requestDevicePermissions() {
         if (android.os.Build.VERSION.SDK_INT < 23) return;
         java.util.List<String> missing = new java.util.ArrayList<>();
         String[] need = {
                 "android.permission.CAMERA",
                 "android.permission.RECORD_AUDIO",
-                "android.permission.ACCESS_FINE_LOCATION",
-                "android.permission.BLUETOOTH_SCAN",
-                "android.permission.BLUETOOTH_CONNECT",
-                "android.permission.POST_NOTIFICATIONS"
+                "android.permission.ACCESS_FINE_LOCATION"
         };
         for (String p : need) {
             if (checkSelfPermission(p) != 0) missing.add(p);
         }
         if (!missing.isEmpty()) {
-            try { requestPermissions(missing.toArray(new String[0]), 301); } catch (Exception ignored) {}
+            try { requestPermissions(missing.toArray(new String[0]), 302); } catch (Exception ignored) {}
         }
     }
 
@@ -68,14 +67,15 @@ public class MainActivity extends Activity {
         w.getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root.setBackgroundColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
         root.removeAllViews();
-        root.addView(header(dark));
+        if (subPage != null) root.addView(header(dark));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout contentHost = Ui.vbox(this);
-        contentHost.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 18));
+        int top = subPage != null ? Ui.dp(this, 2) : Ui.dp(this, 14);
+        contentHost.setPadding(Ui.dp(this, 16), top, Ui.dp(this, 16), Ui.dp(this, 18));
         contentHost.addView(subPage != null ? subPage.build() : pages[index].build());
         scroll.addView(contentHost);
         root.addView(scroll);
@@ -85,45 +85,23 @@ public class MainActivity extends Activity {
 
     private View header(boolean dark) {
         LinearLayout row = Ui.hbox(this);
-        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        if (subPage != null) {
-            LinearLayout back = Ui.hbox(this);
-            back.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
-            back.setBackground(Ui.round(Ui.soft(this), 10, this));
-            back.addView(icon(IconView.BACK, Ui.ACCENT, 20));
-            back.setOnClickListener(v -> closeSub());
-            row.addView(back);
-            TextView title = Ui.text(this, subPage.title(), 17, dark ? Ui.TEXT_DARK : Ui.TEXT_LIGHT);
-            title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            title.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
-            tp.leftMargin = Ui.dp(this, 12);
-            row.addView(title, tp);
-        } else {
-            LinearLayout left = Ui.vbox(this);
-            left.setLayoutParams(Ui.weight());
-            LinearLayout brand = Ui.hbox(this);
-            LinearLayout logoBox = Ui.hbox(this);
-            logoBox.setGravity(Gravity.CENTER);
-            logoBox.setBackground(Ui.round(Ui.ACCENT, 9, this));
-            logoBox.addView(icon(IconView.CHIP, Color.WHITE, 19));
-            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28));
-            brand.addView(logoBox, lb);
-            TextView name = Ui.text(this, "Vezfim", 18, dark ? Ui.TEXT_DARK : Ui.TEXT_LIGHT);
-            name.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
-            np.leftMargin = Ui.dp(this, 9);
-            brand.addView(name, np);
-            left.addView(brand);
-            TextView sub = Ui.text(this, "0.2.1 · 本地虚拟机", 10, dark ? Ui.SUB_DARK : Ui.SUB_LIGHT);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
-            sp.topMargin = Ui.dp(this, 2);
-            left.addView(sub, sp);
-            row.addView(left);
-        }
+        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 6));
+        LinearLayout back = Ui.hbox(this);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+        back.setBackground(Ui.round(Ui.soft(this), 10, this));
+        back.addView(icon(IconView.BACK, Ui.ACCENT, 19));
+        back.setOnClickListener(v -> closeSub());
+        row.addView(back);
+        TextView title = Ui.text(this, subPage != null ? subPage.title() : "", 17, dark ? Ui.TEXT_DARK : Ui.TEXT_LIGHT);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+        tp.leftMargin = Ui.dp(this, 10);
+        row.addView(title, tp);
         LinearLayout theme = Ui.hbox(this);
         theme.setGravity(Gravity.CENTER);
-        theme.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
+        theme.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         theme.setBackground(Ui.roundStroke(Ui.cardColor(this), 10, Ui.stroke(this), this));
         theme.addView(icon(dark ? IconView.SUN : IconView.MOON, dark ? Ui.SUB_DARK : Ui.SUB_LIGHT, 18));
         theme.setOnClickListener(v -> {
@@ -147,7 +125,7 @@ public class MainActivity extends Activity {
         line.setLayoutParams(new LinearLayout.LayoutParams(-1, 1));
         wrap.addView(line);
         LinearLayout nav = Ui.hbox(this);
-        nav.setPadding(Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 6));
+        nav.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 6), Ui.dp(this, 6));
         nav.setBackgroundColor(dark ? Ui.BG_DARK : Ui.BG_LIGHT);
         for (int i = 0; i < TABS.length; i++) {
             final int pos = i;
@@ -155,14 +133,14 @@ public class MainActivity extends Activity {
             int color = selected ? Ui.ACCENT : (dark ? Ui.SUB_DARK : Ui.SUB_LIGHT);
             LinearLayout item = Ui.vbox(this);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 3));
-            if (selected) item.setBackground(Ui.round(Ui.soft(this), 10, this));
+            item.setPadding(Ui.dp(this, 2), Ui.dp(this, 5), Ui.dp(this, 2), Ui.dp(this, 5));
+            if (selected) item.setBackground(Ui.round(Ui.soft(this), 11, this));
             item.addView(icon(ICONS[i], color, 19));
             TextView label = Ui.text(this, TABS[i], 10, color);
             label.setTypeface(android.graphics.Typeface.DEFAULT, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             label.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.topMargin = Ui.dp(this, 1);
+            lp.topMargin = Ui.dp(this, 2);
             item.addView(label, lp);
             item.setOnClickListener(v -> select(pos));
             nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
@@ -177,6 +155,7 @@ public class MainActivity extends Activity {
     }
 
     public void closeSub() {
+        if (subPage instanceof GuidePage) VezfimPrefs.setTutorialDone(this, true);
         subPage = null;
         render();
     }
@@ -202,7 +181,8 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
-    public void openLocalImages() { select(1); }
+    /** 兼容旧入口：打开「我的虚拟机」页。 */
+    public void openLocalImages() { select(2); }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {

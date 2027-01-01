@@ -25,6 +25,8 @@ public final class VezfimPrefs {
     public static final String KEY_CUSTOM_WIFI = "custom_wifi";
     public static final String KEY_CUSTOM_BT = "custom_bt";
     public static final String KEY_CUSTOM_CELL = "custom_cell";
+    public static final String KEY_TUTORIAL_DONE = "tutorial_done";
+    public static final String KEY_GUIDE_STEP = "guide_step";
 
     private VezfimPrefs() {}
 
@@ -67,6 +69,9 @@ public final class VezfimPrefs {
 
     public static String custom(Context c, String key) { return p(c).getString(key, ""); }
     public static void setCustom(Context c, String key, String value) { p(c).edit().putString(key, value).apply(); }
+
+    public static boolean tutorialDone(Context c) { return p(c).getBoolean(KEY_TUTORIAL_DONE, false); }
+    public static void setTutorialDone(Context c, boolean v) { p(c).edit().putBoolean(KEY_TUTORIAL_DONE, v).apply(); }
 
     public static List<String> devices() { return Arrays.asList(DEVICES); }
     public static List<String> modes() { return Arrays.asList(MODES); }

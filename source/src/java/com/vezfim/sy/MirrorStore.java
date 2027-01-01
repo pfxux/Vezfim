@@ -47,6 +47,18 @@ public final class MirrorStore {
         return out;
     }
 
+    /** 列出镜像目录里所有可用于创建虚拟机的文件（磁盘镜像 + RootFS 归档）。 */
+    public List<File> listMedia() {
+        File[] files = dir().listFiles();
+        List<File> out = new ArrayList<>();
+        if (files != null) for (File f : files) {
+            if (!f.isFile()) continue;
+            if (isImage(f.getName()) || RootFs.isArchive(f.getName())) out.add(f);
+        }
+        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
     public long totalSize() {
         long total = 0;
         for (File f : list()) total += f.length();

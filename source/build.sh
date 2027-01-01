@@ -14,7 +14,8 @@ rm -rf "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$BUILD/compiled.zip"
 "$BT/aapt2" link -o "$BUILD/unsigned.apk" --manifest "$ROOT/AndroidManifest.xml" \
-  -I "$JAR" --java "$BUILD/gen" --min-sdk-version 26 --target-sdk-version 34 "$BUILD/compiled.zip"
+  -I "$JAR" --java "$BUILD/gen" --min-sdk-version 26 --target-sdk-version 28 \
+  -A "$ROOT/assets" -0 tgz "$BUILD/compiled.zip"
 find "$ROOT/src" "$BUILD/gen" -name '*.java' > "$BUILD/sources.txt"
 javac -source 8 -target 8 -encoding UTF-8 -cp "$JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
@@ -27,9 +28,9 @@ cp -r "$ROOT/lib/arm64-v8a" "$BUILD/lib/"
 "$BT/zipalign" -f -p 4 "$BUILD/app-unsigned.apk" "$BUILD/app-aligned.apk"
 if [[ -f "$ROOT/vezfim-release.keystore" ]]; then
   "$BT/apksigner" sign --ks "$ROOT/vezfim-release.keystore" --ks-key-alias vezfim \
-    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.2.1.apk" "$BUILD/app-aligned.apk"
+    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.3.0.apk" "$BUILD/app-aligned.apk"
 else
-  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.2.1.apk"
+  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.3.0.apk"
 fi
-"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.2.1.apk"
-echo "Built: $ROOT/Vezfim_0.2.1.apk"
+"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.3.0.apk"
+echo "Built: $ROOT/Vezfim_0.3.0.apk"

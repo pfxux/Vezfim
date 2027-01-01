@@ -42,6 +42,8 @@ public final class VmStore {
         public final String memory;
         public final String cpu;
         public final String display;
+        public final String engine;
+        public final String diskPath;
         Vm(Context c, File dir, Properties p) {
             this.dir = dir;
             this.id = p.getProperty("id", dir.getName());
@@ -54,15 +56,34 @@ public final class VmStore {
             this.memory = p.getProperty("memory", Prefs.memoryMb(c) + " MB");
             this.cpu = p.getProperty("cpu", Prefs.cpuCores(c) + " 核");
             this.display = p.getProperty("display", Prefs.displayLink(c));
+            this.engine = p.getProperty("engine", "proot");
+            this.diskPath = p.getProperty("disk", "");
         }
         public File rootfs() { return new File(dir, "rootfs"); }
         public File userdata() { return new File(dir, "userdata"); }
-        public boolean bootable() { return RootFs.isBootable(rootfs()); }
-        public boolean running() { return EngineRuntime.alive() && EngineRuntime.rootfs() != null
-                && EngineRuntime.rootfs().getAbsolutePath().equals(rootfs().getAbsolutePath()); }
+        public File disk() { return diskPath == null || diskPath.isEmpty() ? null : new File(diskPath); }
+        public boolean isQemu() { return "qemu".equals(engine) || (disk() != null && disk().exists() && !RootFs.isBootable(rootfs())); }
+        public String engineLabel() { return isQemu() ? "QEMU 引擎" : "proot 引擎"; }
+        public String engineDesc() {
+            return isQemu() ? "完整电脑模拟，可装 ISO / 磁盘系统" : "轻量容器，直接跑 RootFS 压缩包";
+        }
+        public boolean bootable() {
+            if (isQemu()) {
+                File d = disk();
+                return d != null && d.exists() && d.length() > 0;
+            }
+            return RootFs.isBootable(rootfs());
+        }
+        public File launchTarget() { return isQemu() ? disk() : rootfs(); }
+        public boolean running() {
+            if (!EngineRuntime.alive() || EngineRuntime.rootfs() == null) return false;
+            File t = launchTarget();
+            return t != null && EngineRuntime.rootfs().getAbsolutePath().equals(t.getAbsolutePath());
+        }
         public String status() {
             if (running()) return "运行中";
-            if (bootable()) return "已就绪";
+            if (bootable()) return isQemu() ? "QEMU 就绪" : "已就绪";
+            if (isQemu()) return "镜像丢失";
             return "需解包 RootFS";
         }
     }
@@ -118,6 +139,8 @@ public final class VmStore {
         p.setProperty("memory", Prefs.memoryMb(ctx) + " MB");
         p.setProperty("cpu", Prefs.cpuCores(ctx) + " 核");
         p.setProperty("display", Prefs.displayLink(ctx));
+        p.setProperty("engine", "proot");
+        p.setProperty("disk", "");
         File rootfs = new File(dir, "rootfs");
         if (source != null && RootFs.isArchive(source.getName())) {
             if (progress != null) progress.onProgress("解包 RootFS：" + source.getName());
@@ -127,6 +150,31 @@ public final class VmStore {
             RootFs.deleteRecursive(rootfs);
             copyTree(source, rootfs);
         }
+        save(new Vm(ctx, dir, p), p);
+        return new Vm(ctx, dir, p);
+    }
+
+    /** 直接使用一个 ISO / IMG / QCOW2 / RAW 镜像创建 QEMU 虚拟机（不复制大文件）。 */
+    public Vm createQemu(String name, String osLabel, File image) throws IOException {
+        if (image == null || !image.isFile()) throw new IOException("镜像文件不存在");
+        String safe = name.replaceAll("[^A-Za-z0-9._\\u4e00-\\u9fff-]", "_").trim();
+        if (safe.isEmpty()) safe = "QEMU VM";
+        String id = "vm-" + System.currentTimeMillis();
+        File dir = new File(dir(), id);
+        if (!dir.mkdirs()) throw new IOException("无法创建虚拟机目录");
+        Properties p = new Properties();
+        p.setProperty("id", id);
+        p.setProperty("name", safe);
+        p.setProperty("android", osLabel == null || osLabel.isEmpty() ? "自定义系统" : osLabel);
+        p.setProperty("image", image.getName());
+        p.setProperty("created", now());
+        p.setProperty("lastBoot", "");
+        p.setProperty("resolution", Prefs.resolution(ctx));
+        p.setProperty("memory", DeviceProfile.recommendedMemoryMb(ctx) + " MB");
+        p.setProperty("cpu", DeviceProfile.recommendedCores() + " 核");
+        p.setProperty("display", "内置显示");
+        p.setProperty("engine", "qemu");
+        p.setProperty("disk", image.getAbsolutePath());
         save(new Vm(ctx, dir, p), p);
         return new Vm(ctx, dir, p);
     }
@@ -159,6 +207,8 @@ public final class VmStore {
         p.setProperty("memory", vm.memory);
         p.setProperty("cpu", vm.cpu);
         p.setProperty("display", vm.display);
+        p.setProperty("engine", vm.engine);
+        p.setProperty("disk", vm.diskPath == null ? "" : vm.diskPath);
         save(copy, p);
         return get(copy.id);
     }

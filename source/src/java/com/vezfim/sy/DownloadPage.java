@@ -28,16 +28,24 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
     public DownloadPage(Activity act) {
         super(act);
         store = new MirrorStore(act);
+        DownloadManager.setDoneListener(file -> {
+            if (file == null || !file.exists()) return;
+            try {
+                if (act.isFinishing() || act.isDestroyed()) return;
+            } catch (Exception ignored) {}
+            act.runOnUiThread(() -> promptCreate(file));
+        });
     }
 
     @Override
     public View build() {
         LinearLayout root = Ui.vbox(act);
-        root.addView(Ui.pageTitle(act, "ROM 市场", dark()));
-        root.addView(Ui.pageSub(act, "浏览 AOSP / LineageOS / PixelOS 等通用 Android ROM，支持多线路测速、分块并发、断点续传与本地导入。", dark()));
+        root.addView(Ui.pageTitle(act, "下载系统", dark()));
+        root.addView(Ui.pageSub(act, "选一个系统镜像下载，下完会直接问你要不要创建虚拟机。不知道选哪个？点下面的推荐按钮就行。", dark()));
+        root.addView(recommendCard());
         root.addView(dashboard());
         LinearLayout importRow = Ui.hbox(act);
-        TextView importBtn = Ui.quietButton(act, "导入本地 ROM / RootFS");
+        TextView importBtn = Ui.quietButton(act, "导入手机里的镜像 / RootFS");
         importBtn.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -57,6 +65,76 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         root.addView(listBox, lp);
         renderList();
         return root;
+    }
+
+    private View recommendCard() {
+        LinearLayout card = Ui.card(act, dark());
+        LinearLayout head = Ui.hbox(act);
+        LinearLayout box = Ui.vbox(act);
+        box.setLayoutParams(Ui.weight());
+        box.addView(Ui.rowTitle(act, "第一次用？先试 Alpine Linux", dark()));
+        box.addView(Ui.rowSub(act, "只有 64 MB，几十秒下完；占用小、启动快，最适合练手。", dark()));
+        head.addView(box);
+        head.addView(Ui.pill(act, "推荐", Ui.OK, dark() ? 0xFF123027 : 0xFFE7F6F0));
+        card.addView(head);
+        TextView go = Ui.button(act, DownloadManager.isRunning() ? "正在下载中…" : "一键下载 Alpine Linux（约 64 MB）", true);
+        go.setAlpha(DownloadManager.isRunning() ? 0.45f : 1f);
+        go.setOnClickListener(v -> {
+            if (DownloadManager.isRunning()) { toast("已有下载任务在进行，请稍候"); return; }
+            Mirror target = null;
+            for (Mirror m : MirrorCatalog.all()) {
+                if (m.direct && "Alpine Linux".equals(m.title)) { target = m; break; }
+            }
+            if (target == null) { toast("未找到推荐资源"); return; }
+            File file = store.fileFor(MirrorCatalog.fileNameOf(target));
+            if (file.exists() && file.length() > 0) {
+                promptCreate(file);
+            } else {
+                DownloadManager.start(act, target, file);
+            }
+        });
+        LinearLayout.LayoutParams gp = Ui.fill();
+        gp.topMargin = Ui.dp(act, 12);
+        card.addView(go, gp);
+        return card;
+    }
+
+    private void promptCreate(final File file) {
+        boolean archive = RootFs.isArchive(file.getName());
+        String type = archive ? "RootFS 压缩包 → 将用 proot 引擎启动" : "磁盘 / 光盘镜像 → 将用 QEMU 引擎启动";
+        new android.app.AlertDialog.Builder(act)
+                .setTitle("镜像下载完成！")
+                .setMessage(file.getName() + "（" + Ui.humanSize(file.length()) + "）\n" + type
+                        + "\n\n要现在创建虚拟机并开机吗？")
+                .setNegativeButton("以后再说", (d, w) -> {
+                    if (act instanceof MainActivity) ((MainActivity) act).select(2);
+                })
+                .setPositiveButton("创建并开机", (d, w) -> createAndBoot(file))
+                .show();
+    }
+
+    private void createAndBoot(final File file) {
+        android.widget.Toast.makeText(act, "正在创建虚拟机…", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                VmStore.Vm vm;
+                VmStore vs = new VmStore(act);
+                if (RootFs.isArchive(file.getName())) {
+                    vm = vs.create(HomePage.baseName(file.getName()), "Linux RootFS", file, null);
+                } else {
+                    vm = vs.createQemu(HomePage.baseName(file.getName()), HomePage.labelOf(file.getName()), file);
+                }
+                act.runOnUiThread(() -> {
+                    VezfimPrefs.setActiveVm(act, vm.id);
+                    android.content.Intent i = new android.content.Intent(act, LaunchActivity.class);
+                    File target = vm.launchTarget();
+                    if (target != null) i.putExtra("path", target.getAbsolutePath());
+                    act.startActivity(i);
+                });
+            } catch (Exception e) {
+                act.runOnUiThread(() -> android.widget.Toast.makeText(act, "创建失败：" + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
+            }
+        }, "vezfim-create-boot").start();
     }
 
     private View dashboard() {
@@ -343,10 +421,13 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
                 if (in == null) throw new Exception("无法读取文件");
                 File f = store.importFrom(in, fileName);
                 act.runOnUiThread(() -> {
-                    String tip = RootFs.isArchive(fileName) ? "已导入 " + f.getName() + "，可在「虚拟机」中新建实例"
-                            : "已导入 " + f.getName();
-                    android.widget.Toast.makeText(act, tip, android.widget.Toast.LENGTH_SHORT).show();
                     redraw();
+                    new android.app.AlertDialog.Builder(act)
+                            .setTitle("导入成功")
+                            .setMessage(f.getName() + "（" + Ui.humanSize(f.length()) + "）已保存。\n\n要现在创建虚拟机吗？")
+                            .setNegativeButton("以后再说", null)
+                            .setPositiveButton("创建并开机", (d, w) -> createAndBoot(f))
+                            .show();
                 });
             } catch (Exception e) {
                 act.runOnUiThread(() -> android.widget.Toast.makeText(act, "导入失败：" + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
@@ -354,5 +435,5 @@ public class DownloadPage extends Page implements DownloadManager.UiListener {
         }, "vezfim-rom-import").start();
     }
 
-    @Override public String title() { return "ROM 市场"; }
+    @Override public String title() { return "下载系统"; }
 }

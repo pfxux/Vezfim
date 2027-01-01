@@ -68,7 +68,8 @@ public final class DownloadManager {
             @Override public void onDone(File f) {
                 running = false; speed = 0; stage = "下载完成";
                 notifyChanged();
-                Toast(c.getApplicationContext(), "下载完成，可在「本地镜像」中启动");
+                Toast(c.getApplicationContext(), "下载完成！可以创建虚拟机了");
+                UI.post(() -> { if (doneListener != null) doneListener.onDownloadDone(f); });
             }
             @Override public void onError(String message) {
                 running = false; speed = 0; stage = "下载失败：" + message;
@@ -81,6 +82,12 @@ public final class DownloadManager {
             }
         });
     }
+
+    /** 下载完成回调（用于自动引导创建虚拟机）。 */
+    public interface DoneListener { void onDownloadDone(File file); }
+    private static DoneListener doneListener;
+
+    public static void setDoneListener(DoneListener l) { doneListener = l; }
 
     public static void cancel() {
         if (downloader != null) downloader.cancel();
