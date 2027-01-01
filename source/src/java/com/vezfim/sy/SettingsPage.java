@@ -63,10 +63,10 @@ public class SettingsPage extends Page {
                 () -> { Prefs.set(act, Prefs.KEY_ENHANCE, !Prefs.enhance(act)); redraw(); }));
 
         root.addView(Ui.sectionHeader(act, "启动引擎与权限", dark()));
-        root.addView(toggleCard("独立内核", "为新实例分配独立内核参数（需宿主内核支持）", AndVmPrefs.independentKernel(act),
-                () -> { AndVmPrefs.setIndependentKernel(act, !AndVmPrefs.independentKernel(act)); redraw(); }));
-        root.addView(toggleCard("Shizuku 增强", "使用 Shizuku 提供的系统级接口辅助引擎", AndVmPrefs.shizukuEnabled(act),
-                () -> { AndVmPrefs.setShizukuEnabled(act, !AndVmPrefs.shizukuEnabled(act)); redraw(); }));
+        root.addView(toggleCard("独立内核", "为新实例分配独立内核参数（需宿主内核支持）", VezfimPrefs.independentKernel(act),
+                () -> { VezfimPrefs.setIndependentKernel(act, !VezfimPrefs.independentKernel(act)); redraw(); }));
+        root.addView(toggleCard("Shizuku 增强", "使用 Shizuku 提供的系统级接口辅助引擎", VezfimPrefs.shizukuEnabled(act),
+                () -> { VezfimPrefs.setShizukuEnabled(act, !VezfimPrefs.shizukuEnabled(act)); redraw(); }));
         root.addView(toggleCard("悬浮窗权限", "允许虚拟机悬浮窗显示在其他应用之上", OverlayService.permitted(act),
                 () -> {
                     try {
@@ -81,9 +81,9 @@ public class SettingsPage extends Page {
                         act.startActivity(new Intent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
                     } catch (Exception ignored) {}
                 }));
-        root.addView(chipCard("共享目录", "当前：" + (AndVmPrefs.shareDir(act).isEmpty() ? "未设置" : AndVmPrefs.shareDir(act)),
+        root.addView(chipCard("共享目录", "当前：" + (VezfimPrefs.shareDir(act).isEmpty() ? "未设置" : VezfimPrefs.shareDir(act)),
                 new String[]{"选择目录", "清除"}, "选择目录", value -> {
-                    if ("清除".equals(value)) { AndVmPrefs.setShareDir(act, ""); redraw(); }
+                    if ("清除".equals(value)) { VezfimPrefs.setShareDir(act, ""); redraw(); }
                     else {
                         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                         try { act.startActivityForResult(i, 1301); } catch (Exception ignored) {}
@@ -91,8 +91,8 @@ public class SettingsPage extends Page {
                 }));
         root.addView(chipCard("启动命令", "在 proot RootFS 中执行的初始化命令",
                 new String[]{"默认保活", "交互式 Shell", "自定义"}, "默认保活", value -> {
-                    if ("交互式 Shell".equals(value)) AndVmPrefs.setBootCommand(act, "/bin/sh");
-                    else if ("默认保活".equals(value)) AndVmPrefs.setBootCommand(act, "/bin/sh -c 'while true; do sleep 3600; done'");
+                    if ("交互式 Shell".equals(value)) VezfimPrefs.setBootCommand(act, "/bin/sh");
+                    else if ("默认保活".equals(value)) VezfimPrefs.setBootCommand(act, "/bin/sh -c 'while true; do sleep 3600; done'");
                     else openBootCommandDialog();
                 }));
 
@@ -113,8 +113,8 @@ public class SettingsPage extends Page {
         root.addView(Ui.sectionHeader(act, "关于", dark()));
         LinearLayout about = Ui.card(act, dark());
         about.addView(Ui.rowTitle(act, "Vezfim 0.2.0", dark()));
-        about.addView(Ui.rowSub(act, "对齐 AndVM 功能面：ROM 市场与镜像下载、多实例管理、启动引擎、快照暂停恢复、刷机与 OTA、ADB 直连与终端、九项设备映射、悬浮窗、日志与备份导出。", dark()));
-        about.addView(Ui.rowSub(act, "启动引擎：内置 proot，可启动 .tar / .tar.gz / .tgz 解包的 RootFS；AndBox Recovery 级 GSI 内核写入需兼容的真实 GSI 引擎。", dark()));
+        about.addView(Ui.rowSub(act, "Vezfim 0.2.1：ROM 市场与镜像下载、多实例管理、启动引擎、快照暂停恢复、刷机与 OTA、ADB 直连与终端、九项设备映射、悬浮窗、日志与备份导出。", dark()));
+        about.addView(Ui.rowSub(act, "启动引擎：仅使用 Vezfim 内置 proot，可启动 .tar / .tar.gz / .tgz 解包的 RootFS，不依赖任何第三方引擎。", dark()));
         about.addView(Ui.rowSub(act, Engine.describe(act), dark()));
         root.addView(about);
         return root;
@@ -208,22 +208,22 @@ public class SettingsPage extends Page {
 
     private void openBootCommandDialog() {
         android.widget.EditText input = new android.widget.EditText(act);
-        input.setText(AndVmPrefs.bootCommand(act));
+        input.setText(VezfimPrefs.bootCommand(act));
         int pad = Ui.dp(act, 14);
         input.setPadding(pad, pad, pad, pad);
         new android.app.AlertDialog.Builder(act).setTitle("自定义启动命令").setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (d, w) -> {
                     String v = input.getText().toString().trim();
-                    if (!v.isEmpty()) AndVmPrefs.setBootCommand(act, v);
+                    if (!v.isEmpty()) VezfimPrefs.setBootCommand(act, v);
                     toast("启动命令已保存");
                 }).show();
     }
 
     public void onResult(int requestCode, int resultCode, Intent data) {
         if (requestCode != 1301 || resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null) return;
-        AndVmPrefs.setShareDir(act, data.getData().toString());
-        toast("已设置共享目录（RootFS 内挂载至 /sdcard/AndVM Share）");
+        VezfimPrefs.setShareDir(act, data.getData().toString());
+        toast("已设置共享目录（RootFS 内挂载至 /sdcard/Vezfim Share）");
         redraw();
     }
 

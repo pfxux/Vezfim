@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         render();
         requestRuntimePermissions();
         String vm = getIntent() == null ? null : getIntent().getStringExtra("vm");
-        if (vm != null) AndVmPrefs.setActiveVm(this, vm);
+        if (vm != null) VezfimPrefs.setActiveVm(this, vm);
     }
 
     private void requestRuntimePermissions() {
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
             np.leftMargin = Ui.dp(this, 9);
             brand.addView(name, np);
             left.addView(brand);
-            TextView sub = Ui.text(this, "0.2.0 · Android GSI 虚拟机", 10, dark ? Ui.SUB_DARK : Ui.SUB_LIGHT);
+            TextView sub = Ui.text(this, "0.2.1 · 本地虚拟机", 10, dark ? Ui.SUB_DARK : Ui.SUB_LIGHT);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
             sp.topMargin = Ui.dp(this, 2);
             left.addView(sub, sp);

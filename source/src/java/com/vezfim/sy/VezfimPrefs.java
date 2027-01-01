@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import java.util.Arrays;
 import java.util.List;
 
-public final class AndVmPrefs {
+public final class VezfimPrefs {
     public static final String[] DEVICES = {
             "摄像头", "麦克风", "GPS 位置", "Wi-Fi", "蓝牙", "基站", "传感器", "震动", "电量与电池状态"
     };
@@ -26,9 +26,9 @@ public final class AndVmPrefs {
     public static final String KEY_CUSTOM_BT = "custom_bt";
     public static final String KEY_CUSTOM_CELL = "custom_cell";
 
-    private AndVmPrefs() {}
+    private VezfimPrefs() {}
 
-    private static SharedPreferences p(Context c) { return c.getSharedPreferences("vezfim_andvm", Context.MODE_PRIVATE); }
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences("vezfim_vm", Context.MODE_PRIVATE); }
 
     public static String device(Context c, String device) { return p(c).getString(KEY_PREFIX + device, "虚拟数据"); }
     public static void setDevice(Context c, String device, String mode) { p(c).edit().putString(KEY_PREFIX + device, mode).apply(); }

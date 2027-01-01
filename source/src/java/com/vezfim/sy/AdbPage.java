@@ -46,13 +46,13 @@ public class AdbPage extends Page {
         box.addView(Ui.rowTitle(act, "无线 ADB 调试", dark()));
         box.addView(Ui.rowSub(act, "开启后可通过 adb connect 连接虚拟机", dark()));
         row.addView(box);
-        boolean on = AndVmPrefs.adbEnabled(act);
+        boolean on = VezfimPrefs.adbEnabled(act);
         row.addView(Ui.pill(act, on ? "已开启" : "已关闭", on ? Ui.OK : Ui.subColor(act), Ui.soft(act)));
         card.addView(row);
-        card.setOnClickListener(v -> { AndVmPrefs.setAdbEnabled(act, !on); redraw(); });
+        card.setOnClickListener(v -> { VezfimPrefs.setAdbEnabled(act, !on); redraw(); });
         card.setClickable(true);
         LinearLayout portRow = Ui.hbox(act);
-        portRow.addView(Ui.rowSub(act, "监听端口：" + AndVmPrefs.adbPort(act), dark()));
+        portRow.addView(Ui.rowSub(act, "监听端口：" + VezfimPrefs.adbPort(act), dark()));
         TextView editPort = Ui.quietButton(act, "修改端口");
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-2, -2);
         ep.leftMargin = Ui.dp(act, 10);
@@ -64,7 +64,7 @@ public class AdbPage extends Page {
         editPort.setOnClickListener(v -> {
             EditText input = new EditText(act);
             input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-            input.setText(String.valueOf(AndVmPrefs.adbPort(act)));
+            input.setText(String.valueOf(VezfimPrefs.adbPort(act)));
             int pad = Ui.dp(act, 16);
             input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
             new android.app.AlertDialog.Builder(act).setTitle("ADB 端口").setView(input)
@@ -73,7 +73,7 @@ public class AdbPage extends Page {
                         try {
                             int p = Integer.parseInt(input.getText().toString().trim());
                             if (p < 1024 || p > 65535) throw new NumberFormatException();
-                            AndVmPrefs.setAdbPort(act, p);
+                            VezfimPrefs.setAdbPort(act, p);
                             redraw();
                         } catch (Exception e) { toast("请输入 1024–65535 之间的端口"); }
                     }).show();
@@ -84,7 +84,7 @@ public class AdbPage extends Page {
     private View connectCard() {
         LinearLayout card = Ui.card(act, dark());
         card.addView(Ui.rowTitle(act, "连接地址与命令", dark()));
-        String cmd = "adb connect 127.0.0.1:" + AndVmPrefs.adbPort(act);
+        String cmd = "adb connect 127.0.0.1:" + VezfimPrefs.adbPort(act);
         TextView code = Ui.text(act, cmd, 13, Ui.ACCENT);
         code.setTypeface(Typeface.MONOSPACE);
         code.setPadding(Ui.dp(act, 10), Ui.dp(act, 10), Ui.dp(act, 10), Ui.dp(act, 10));
@@ -173,7 +173,7 @@ public class AdbPage extends Page {
     }
 
     private VmStore.Vm activeVm() {
-        String id = AndVmPrefs.activeVm(act);
+        String id = VezfimPrefs.activeVm(act);
         VmStore.Vm vm = id.isEmpty() ? null : vms.get(id);
         if (vm == null) {
             java.util.List<VmStore.Vm> list = vms.list();

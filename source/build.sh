@@ -21,14 +21,15 @@ jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
 "$BT/d8" --lib "$JAR" --min-api 26 --output "$BUILD/dex" "$BUILD/classes.jar"
 cp "$BUILD/unsigned.apk" "$BUILD/app-unsigned.apk"
 (cd "$BUILD/dex" && zip -q "$BUILD/app-unsigned.apk" classes.dex)
-cp -r "$ROOT/lib/arm64-v8a" "$BUILD/"
-(cd "$BUILD" && zip -qr app-unsigned.apk arm64-v8a)
+mkdir -p "$BUILD/lib"
+cp -r "$ROOT/lib/arm64-v8a" "$BUILD/lib/"
+(cd "$BUILD" && zip -qr app-unsigned.apk lib)
 "$BT/zipalign" -f -p 4 "$BUILD/app-unsigned.apk" "$BUILD/app-aligned.apk"
 if [[ -f "$ROOT/vezfim-release.keystore" ]]; then
   "$BT/apksigner" sign --ks "$ROOT/vezfim-release.keystore" --ks-key-alias vezfim \
-    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.2.0.apk" "$BUILD/app-aligned.apk"
+    --ks-pass pass:vezfim2026 --key-pass pass:vezfim2026 --out "$ROOT/Vezfim_0.2.1.apk" "$BUILD/app-aligned.apk"
 else
-  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.2.0.apk"
+  cp "$BUILD/app-aligned.apk" "$ROOT/Vezfim_0.2.1.apk"
 fi
-"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.2.0.apk"
-echo "Built: $ROOT/Vezfim_0.2.0.apk"
+"$BT/apksigner" verify --verbose "$ROOT/Vezfim_0.2.1.apk"
+echo "Built: $ROOT/Vezfim_0.2.1.apk"

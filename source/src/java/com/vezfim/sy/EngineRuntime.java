@@ -56,7 +56,7 @@ public final class EngineRuntime {
                 if (!RootFs.isBootable(target)) throw new Exception("该镜像不是已解包的 RootFS，无法由 proot 启动；请导入 .tar.gz / .tar RootFS");
 
                 set(STARTING, 46, "绑定设备与运行环境");
-                String cmd = AndVmPrefs.bootCommand(ctx);
+                String cmd = VezfimPrefs.bootCommand(ctx);
                 ProcessBuilder b = prootBuilder(ctx, target, "/bin/sh", "-c", cmd);
                 b.redirectErrorStream(true);
                 b.redirectOutput(logFile);
@@ -130,10 +130,10 @@ public final class EngineRuntime {
         if (!data.exists()) data.mkdirs();
         b.command().add("--bind");
         b.command().add(data.getAbsolutePath() + ":/data");
-        String share = AndVmPrefs.shareDir(ctx);
+        String share = VezfimPrefs.shareDir(ctx);
         if (share != null && share.startsWith("/") && new File(share).isDirectory()) {
             b.command().add("--bind");
-            b.command().add(share + ":/sdcard/AndVM Share");
+            b.command().add(share + ":/sdcard/Vezfim Share");
         }
         for (String c : command) b.command().add(c);
         b.environment().put("PROOT_LOADER", Engine.loader(ctx).getAbsolutePath());
@@ -142,14 +142,14 @@ public final class EngineRuntime {
         b.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         b.environment().put("HOME", "/root");
         b.environment().put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-        String vmId = AndVmPrefs.activeVm(ctx);
-        b.environment().put("VEZFIM_ADB", AndVmPrefs.adbEnabled(ctx) ? "1" : "0");
-        b.environment().put("VEZFIM_ADB_PORT", String.valueOf(AndVmPrefs.adbPort(ctx)));
-        b.environment().put("VEZFIM_LOG_LEVEL", AndVmPrefs.logLevel(ctx));
-        for (int i = 0; i < AndVmPrefs.DEVICES.length; i++) {
-            String device = AndVmPrefs.DEVICES[i];
-            String mode = (vmId == null || vmId.isEmpty()) ? AndVmPrefs.device(ctx, device)
-                    : AndVmPrefs.deviceFor(ctx, vmId, device);
+        String vmId = VezfimPrefs.activeVm(ctx);
+        b.environment().put("VEZFIM_ADB", VezfimPrefs.adbEnabled(ctx) ? "1" : "0");
+        b.environment().put("VEZFIM_ADB_PORT", String.valueOf(VezfimPrefs.adbPort(ctx)));
+        b.environment().put("VEZFIM_LOG_LEVEL", VezfimPrefs.logLevel(ctx));
+        for (int i = 0; i < VezfimPrefs.DEVICES.length; i++) {
+            String device = VezfimPrefs.DEVICES[i];
+            String mode = (vmId == null || vmId.isEmpty()) ? VezfimPrefs.device(ctx, device)
+                    : VezfimPrefs.deviceFor(ctx, vmId, device);
             b.environment().put("VEZFIM_MAP_" + i, mode);
         }
         return b;

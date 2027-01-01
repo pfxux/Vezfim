@@ -24,15 +24,15 @@ public class LogPage extends Page {
         root.addView(Ui.pageSub(act, "查看启动引擎输出与运行状态，支持筛选等级、复制与清空。", dark()));
 
         LinearLayout levelCard = Ui.card(act, dark());
-        levelCard.addView(Ui.sectionHeader(act, "日志等级 · " + AndVmPrefs.logLevel(act), dark()));
+        levelCard.addView(Ui.sectionHeader(act, "日志等级 · " + VezfimPrefs.logLevel(act), dark()));
         LinearLayout chips = Ui.hbox(act);
         for (final String lv : levels) {
-            boolean active = lv.equals(AndVmPrefs.logLevel(act));
+            boolean active = lv.equals(VezfimPrefs.logLevel(act));
             TextView chip = Ui.text(act, lv, 12, active ? Ui.ACCENT : Ui.subColor(act));
             chip.setGravity(android.view.Gravity.CENTER);
             chip.setPadding(Ui.dp(act, 14), Ui.dp(act, 8), Ui.dp(act, 14), Ui.dp(act, 8));
             chip.setBackground(active ? Ui.round(Ui.soft(act), 9, act) : Ui.roundStroke(Ui.cardColor(act), 9, Ui.stroke(act), act));
-            chip.setOnClickListener(v -> { AndVmPrefs.setLogLevel(act, lv); redraw(); });
+            chip.setOnClickListener(v -> { VezfimPrefs.setLogLevel(act, lv); redraw(); });
             chips.addView(chip);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
             p.rightMargin = Ui.dp(act, 6);

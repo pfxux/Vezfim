@@ -38,7 +38,7 @@ public class MappingPage extends Page {
         List<VmStore.Vm> vms = new VmStore(act).list();
         if (!vms.isEmpty()) {
             boolean found = false;
-            String active = AndVmPrefs.activeVm(act);
+            String active = VezfimPrefs.activeVm(act);
             for (VmStore.Vm vm : vms) if (vm.id.equals(active)) found = true;
             if (!found) vmId = vms.get(0).id;
             else vmId = active;
@@ -60,17 +60,17 @@ public class MappingPage extends Page {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("确定", (d, w) -> {
                         vmId = vms.get(sel[0]).id;
-                        AndVmPrefs.setActiveVm(act, vmId);
+                        VezfimPrefs.setActiveVm(act, vmId);
                         redraw();
                     }).show());
             root.addView(picker);
         }
 
         root.addView(Ui.sectionHeader(act, "九项能力 · 每项独立配置", dark()));
-        for (int i = 0; i < AndVmPrefs.DEVICES.length; i++) {
-            final String device = AndVmPrefs.DEVICES[i];
-            final String mode = vmId.isEmpty() ? AndVmPrefs.device(act, device)
-                    : AndVmPrefs.deviceFor(act, vmId, device);
+        for (int i = 0; i < VezfimPrefs.DEVICES.length; i++) {
+            final String device = VezfimPrefs.DEVICES[i];
+            final String mode = vmId.isEmpty() ? VezfimPrefs.device(act, device)
+                    : VezfimPrefs.deviceFor(act, vmId, device);
             LinearLayout card = Ui.card(act, dark());
             LinearLayout row = Ui.hbox(act);
             LinearLayout badge = Ui.hbox(act);
@@ -90,10 +90,10 @@ public class MappingPage extends Page {
             card.addView(row);
             card.setOnClickListener(v -> new android.app.AlertDialog.Builder(act)
                     .setTitle(device + " · 映射模式")
-                    .setSingleChoiceItems(AndVmPrefs.MODES, java.util.Arrays.asList(AndVmPrefs.MODES).indexOf(mode), (d, which) -> {
-                        String chosen = AndVmPrefs.MODES[which];
-                        if (vmId.isEmpty()) AndVmPrefs.setDevice(act, device, chosen);
-                        else AndVmPrefs.setDeviceFor(act, vmId, device, chosen);
+                    .setSingleChoiceItems(VezfimPrefs.MODES, java.util.Arrays.asList(VezfimPrefs.MODES).indexOf(mode), (d, which) -> {
+                        String chosen = VezfimPrefs.MODES[which];
+                        if (vmId.isEmpty()) VezfimPrefs.setDevice(act, device, chosen);
+                        else VezfimPrefs.setDeviceFor(act, vmId, device, chosen);
                         toast(device + "：" + chosen);
                         redraw();
                     })
@@ -104,15 +104,15 @@ public class MappingPage extends Page {
         }
 
         root.addView(Ui.sectionHeader(act, "自定义虚拟数据", dark()));
-        root.addView(customCard("Wi-Fi 列表（每行一个：SSID|安全类型|信号强度）", AndVmPrefs.KEY_CUSTOM_WIFI));
-        root.addView(customCard("蓝牙设备（每行一个：名称|MAC|类型）", AndVmPrefs.KEY_CUSTOM_BT));
-        root.addView(customCard("基站信息（每行一个：MCC|MNC|小区 ID）", AndVmPrefs.KEY_CUSTOM_CELL));
+        root.addView(customCard("Wi-Fi 列表（每行一个：SSID|安全类型|信号强度）", VezfimPrefs.KEY_CUSTOM_WIFI));
+        root.addView(customCard("蓝牙设备（每行一个：名称|MAC|类型）", VezfimPrefs.KEY_CUSTOM_BT));
+        root.addView(customCard("基站信息（每行一个：MCC|MNC|小区 ID）", VezfimPrefs.KEY_CUSTOM_CELL));
 
         LinearLayout reset = Ui.card(act, dark());
         TextView btn = Ui.quietButton(act, "恢复默认映射");
         btn.setOnClickListener(v -> {
-            if (!vmId.isEmpty()) AndVmPrefs.resetDevices(act, vmId);
-            for (String d : AndVmPrefs.DEVICES) AndVmPrefs.setDevice(act, d, "虚拟数据");
+            if (!vmId.isEmpty()) VezfimPrefs.resetDevices(act, vmId);
+            for (String d : VezfimPrefs.DEVICES) VezfimPrefs.setDevice(act, d, "虚拟数据");
             toast("已恢复默认映射");
             redraw();
         });
@@ -124,7 +124,7 @@ public class MappingPage extends Page {
     private View customCard(final String title, final String key) {
         LinearLayout card = Ui.card(act, dark());
         card.addView(Ui.rowTitle(act, title, dark()));
-        String current = AndVmPrefs.custom(act, key);
+        String current = VezfimPrefs.custom(act, key);
         card.addView(Ui.rowSub(act, current.isEmpty() ? "未设置，使用内置默认虚拟数据" : current.split("\n").length + " 条自定义记录", dark()));
         TextView edit = Ui.quietButton(act, "编辑");
         edit.setOnClickListener(v -> {
@@ -138,7 +138,7 @@ public class MappingPage extends Page {
             new android.app.AlertDialog.Builder(act).setTitle(title).setView(input)
                     .setNegativeButton("取消", null)
                     .setPositiveButton("保存", (d, w) -> {
-                        AndVmPrefs.setCustom(act, key, input.getText().toString().trim());
+                        VezfimPrefs.setCustom(act, key, input.getText().toString().trim());
                         toast("已保存自定义数据");
                         redraw();
                     }).show();

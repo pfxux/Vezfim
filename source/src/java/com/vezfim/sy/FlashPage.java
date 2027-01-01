@@ -36,7 +36,7 @@ public class FlashPage extends Page {
 
         LinearLayout note = Ui.card(act, dark());
         note.addView(Ui.rowTitle(act, "引擎说明", dark()));
-        note.addView(Ui.rowSub(act, "当前启动引擎为内置 proot，刷入操作会先创建可回退快照并登记刷入包；AndBox Recovery 级系统分区写入需兼容的真实 GSI 内核。", dark()));
+        note.addView(Ui.rowSub(act, "启动引擎为 Vezfim 内置 proot，不依赖第三方引擎；刷入操作会先创建可回退快照并登记刷入包，实际分区写入取决于 RootFS 内工具与宿主权限。", dark()));
         root.addView(note);
 
         root.addView(Ui.sectionHeader(act, "选择刷入内容", dark()));

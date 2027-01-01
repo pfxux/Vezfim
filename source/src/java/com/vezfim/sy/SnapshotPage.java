@@ -32,11 +32,11 @@ public class SnapshotPage extends Page {
         box.addView(Ui.rowTitle(act, "暂停时自动保存", dark()));
         box.addView(Ui.rowSub(act, "暂停虚拟机前自动创建一个运行快照", dark()));
         row.addView(box);
-        boolean auto = AndVmPrefs.snapshotAuto(act);
+        boolean auto = VezfimPrefs.snapshotAuto(act);
         row.addView(Ui.pill(act, auto ? "已开启" : "已关闭", auto ? Ui.OK : Ui.subColor(act), Ui.soft(act)));
         settings.addView(row);
         settings.setOnClickListener(v -> {
-            AndVmPrefs.setSnapshotAuto(act, !auto);
+            VezfimPrefs.setSnapshotAuto(act, !auto);
             redraw();
         });
         settings.setClickable(true);

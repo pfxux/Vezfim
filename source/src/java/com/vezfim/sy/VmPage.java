@@ -257,7 +257,7 @@ public class VmPage extends Page {
             toast("该实例尚未解包 RootFS，请重新导入 .tar / .tar.gz / .tgz 归档");
             return;
         }
-        AndVmPrefs.setActiveVm(act, vm.id);
+        VezfimPrefs.setActiveVm(act, vm.id);
         try { store.markBoot(vm); } catch (Exception ignored) {}
         if (EngineRuntime.state() == EngineRuntime.RUNNING && EngineRuntime.alive()) {
             toast("引擎正在运行中：" + EngineRuntime.message());
@@ -270,7 +270,7 @@ public class VmPage extends Page {
     }
 
     private void pause(final VmStore.Vm vm) {
-        if (AndVmPrefs.snapshotAuto(act)) {
+        if (VezfimPrefs.snapshotAuto(act)) {
             new Thread(() -> {
                 try { snapshots.create(vm.rootfs(), "暂停 · " + vm.name); }
                 catch (Exception ignored) {}
@@ -329,7 +329,7 @@ public class VmPage extends Page {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("删除", (d, w) -> {
                     store.delete(vm);
-                    AndVmPrefs.resetDevices(act, vm.id);
+                    VezfimPrefs.resetDevices(act, vm.id);
                     toast("已删除虚拟机");
                     redraw();
                 }).show();
@@ -337,14 +337,14 @@ public class VmPage extends Page {
 
     private void bootCommand(final VmStore.Vm vm) {
         EditText input = new EditText(act);
-        input.setText(AndVmPrefs.bootCommand(act));
+        input.setText(VezfimPrefs.bootCommand(act));
         input.setSingleLine(true);
         int pad = Ui.dp(act, 14);
         input.setPadding(pad, Ui.dp(act, 10), pad, Ui.dp(act, 10));
         new android.app.AlertDialog.Builder(act).setTitle("启动命令（proot 内执行）").setView(input)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (d, w) -> {
-                    AndVmPrefs.setBootCommand(act, input.getText().toString().trim());
+                    VezfimPrefs.setBootCommand(act, input.getText().toString().trim());
                     toast("启动命令已保存");
                 }).show();
     }
@@ -390,8 +390,8 @@ public class VmPage extends Page {
             toast("请先授予悬浮窗权限，再返回开启");
             return;
         }
-        boolean on = !AndVmPrefs.overlayEnabled(act);
-        AndVmPrefs.setOverlayEnabled(act, on);
+        boolean on = !VezfimPrefs.overlayEnabled(act);
+        VezfimPrefs.setOverlayEnabled(act, on);
         if (on) OverlayService.start(act); else OverlayService.stop(act);
         toast(on ? "悬浮窗已开启" : "悬浮窗已关闭");
         redraw();
@@ -442,8 +442,8 @@ public class VmPage extends Page {
                 }
             });
         } else if (requestCode == REQ_SHARE_FOLDER) {
-            AndVmPrefs.setShareDir(act, uri.toString());
-            toast("已设置共享目录（proot 内挂载至 /sdcard/AndVM Share）");
+            VezfimPrefs.setShareDir(act, uri.toString());
+            toast("已设置共享目录（proot 内挂载至 /sdcard/Vezfim Share）");
             redraw();
         }
     }
